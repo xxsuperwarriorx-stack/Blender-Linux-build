@@ -32,7 +32,7 @@ jobs:
         run: |
           find references -type f -printf '%p %s bytes\\n'
           unzip -l references/prismender.zip
-          sha256sum references/*
+          find references -type f -exec sha256sum {} +
       - name: Upload research files
         uses: actions/upload-artifact@v4
         with:
