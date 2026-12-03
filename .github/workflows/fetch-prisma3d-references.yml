@@ -1,0 +1,33 @@
+name: Fetch Prisma3D research files
+on:
+  push:
+    paths:
+      - ".github/workflows/fetch-prisma3d-references.yml"
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download public Prisma3D project archive
+        run: |
+          mkdir -p references
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://github.com/Ridhsuki/prisma-3d-archive/archive/refs/heads/main.zip" \
+            -o references/prisma-3d-archive.zip
+      - name: Download Prisma3D-to-Blender importer
+        run: |
+          curl -fL --retry 3 --retry-delay 2 \
+            "https://raw.githubusercontent.com/SuperMarioEpicTeam/Prismender---Blender-Prisma-Importer/main/prismender.zip" \
+            -o references/prismender.zip
+      - name: Inspect package contents and checksums
+        run: |
+          ls -lh references
+          unzip -l references/prisma-3d-archive.zip | head -80
+          unzip -l references/prismender.zip | head -40
+          sha256sum references/*
+      - name: Upload research files
+        uses: actions/upload-artifact@v4
+        with:
+          name: prisma3d-reference-files
+          path: references/
+          retention-days: 2
