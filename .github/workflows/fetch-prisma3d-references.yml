@@ -8,26 +8,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Download public Prisma3D project archive
+      - name: Download selected native Prisma3D projects and previews
         run: |
-          mkdir -p references
-          curl -fL --retry 3 --retry-delay 2 \
-            "https://github.com/Ridhsuki/prisma-3d-archive/archive/refs/heads/main.zip" \
-            -o references/prisma-3d-archive.zip
+          mkdir -p references/projects
+          base="https://raw.githubusercontent.com/Ridhsuki/prisma-3d-archive/main"
+          curl -fL --retry 3 "$base/New%20Project/New%20Project.proj" -o "references/projects/new-project.proj"
+          curl -fL --retry 3 "$base/New%20Project/screenshot.png" -o "references/projects/new-project.png"
+          curl -fL --retry 3 "$base/all-night-1/all-night-1.proj" -o "references/projects/all-night-1.proj"
+          curl -fL --retry 3 "$base/all-night-1/screenshot.png" -o "references/projects/all-night-1.png"
+          curl -fL --retry 3 "$base/animation/animation.proj" -o "references/projects/animation.proj"
+          curl -fL --retry 3 "$base/animation/screenshot.png" -o "references/projects/animation.png"
       - name: Download Prisma3D-to-Blender importer
         run: |
-          curl -fL --retry 3 --retry-delay 2 \
+          curl -fL --retry 3 \
             "https://raw.githubusercontent.com/SuperMarioEpicTeam/Prismender---Blender-Prisma-Importer/main/prismender.zip" \
             -o references/prismender.zip
+      - name: Download project format notes
+        run: |
+          curl -fL --retry 3 \
+            "https://raw.githubusercontent.com/Ridhsuki/prisma-3d-archive/main/README.md" \
+            -o references/README-prisma-archive.md
       - name: Inspect package contents and checksums
         run: |
-          ls -lh references
-          unzip -l references/prisma-3d-archive.zip | head -80
-          unzip -l references/prismender.zip | head -40
+          find references -type f -printf '%p %s bytes\\n'
+          unzip -l references/prismender.zip
           sha256sum references/*
       - name: Upload research files
         uses: actions/upload-artifact@v4
         with:
-          name: prisma3d-reference-files
+          name: prisma3d-selected-references
           path: references/
           retention-days: 2
