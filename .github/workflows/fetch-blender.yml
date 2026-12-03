@@ -1,0 +1,50 @@
+name: Fetch Blender Linux
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/fetch-blender.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find latest Blender 4.5 LTS archive
+        id: blender
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re, urllib.request
+          from html.parser import HTMLParser
+          base = "https://download.blender.org/release/Blender4.5/"
+          html = urllib.request.urlopen(base, timeout=30).read().decode()
+          versions = re.findall(r'href="(blender-(4\\.5\\.\\d+)-linux-x64\\.tar\\.xz)"', html)
+          if not versions:
+              raise SystemExit("No Blender 4.5 Linux x64 archive found in official directory")
+          filename, version = max(versions, key=lambda x: tuple(map(int, x[1].split("."))))
+          print(f"version={version}")
+          print(f"url={base}{filename}")
+          print(f"filename={filename}")
+          PY
+      - name: Download official Blender archive
+        run: |
+          curl --fail --location --retry 3 "${{ steps.blender.outputs.url }}" -o "${{ steps.blender.outputs.filename }}"
+          echo "Downloaded:"
+          ls -lh "${{ steps.blender.outputs.filename }}"
+      - name: Verify Blender archive
+        run: |
+          mkdir blender-check
+          tar -xJf "${{ steps.blender.outputs.filename }}" -C blender-check
+          BIN="$(find blender-check -type f -path '*/blender' -perm -u+x | head -n 1)"
+          test -n "$BIN"
+          "$BIN" --background --factory-startup --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string); print('GLTF_EXPORTER=' + str('io_scene_gltf2' in bpy.context.preferences.addons))"
+      - name: Upload Blender archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-linux-x64
+          path: ${{ steps.blender.outputs.filename }}
+          if-no-files-found: error
+          retention-days: 1
