@@ -130,6 +130,13 @@ jobs:
           path: character-foundry-result/
           if-no-files-found: error
           retention-days: 7
+      - name: Acknowledge result delivery to A cleanup
+        if: always() && steps.submit.outputs.issue_number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
+          JOB_ID: ${{ steps.submit.outputs.job_id }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments" -f "body=CF_B_DONE job_id=$JOB_ID" --silent
       - name: Fail visibly if worker task failed
         if: steps.wait.outputs.job_status == 'failed'
         run: exit 1
