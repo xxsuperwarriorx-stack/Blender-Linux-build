@@ -1,0 +1,119 @@
+name: B - Character Foundry Job Client
+run-name: CF Job - ${ inputs.operation }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Worker operation"
+        required: true
+        type: choice
+        options: [blender_info, inspect_glb]
+      input_url:
+        description: "HTTPS URL for input GLB (required for inspect_glb)"
+        required: false
+        type: string
+      parameters_json:
+        description: "Optional JSON parameters object"
+        required: false
+        default: "{}"
+        type: string
+      session_minutes:
+        description: "Maximum A worker session length"
+        required: true
+        default: "240"
+        type: string
+      idle_timeout_seconds:
+        description: "A worker idle shutdown interval"
+        required: true
+        default: "180"
+        type: string
+permissions:
+  actions: write
+  contents: read
+  issues: write
+jobs:
+  submit-and-wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit queue request
+        id: submit
+        env:
+          GH_TOKEN: ${ secrets.GITHUB_TOKEN }}
+          OPERATION: ${ inputs.operation }}
+          INPUT_URL: ${ inputs.input_url }}
+          PARAMETERS_JSON: ${ inputs.parameters_json }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for spec in "cf-queued:1d76db" "cf-running:fbca04" "cf-completed:0e8a16" "cf-failed:b60205"; do
+            name="$(cut -d: -f1 <<< "$spec")"; color="$(cut -d: -f2 <<< "$spec")"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" -f "name=$name" -f "color=$color" --silent 2>/dev/null || true
+          done
+          JOB_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          REQUEST="$(jq -cn --arg job_id "$JOB_ID" --arg operation "$OPERATION" --arg input_url "$INPUT_URL" --argjson parameters "$PARAMETERS_JSON" '{schema_version:1,job_id:$job_id,operation:$operation,input_url:$input_url,parameters:$parameters}')"
+          ISSUE_NUMBER="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" -f "title=[CFQ] $JOB_ID $OPERATION" -f "body=$REQUEST" -f "labels[]=cf-queued" --jq '.number')"
+          echo "issue_number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
+      - name: Ensure A worker exists and wait for result
+        id: wait
+        env:
+          GH_TOKEN: ${ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${ steps.submit.outputs.issue_number }}
+          SESSION_MINUTES: ${ inputs.session_minutes }}
+          IDLE_TIMEOUT_SECONDS: ${ inputs.idle_timeout_seconds }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          issue_path="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
+          workflow_path="repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?per_page=30"
+          deadline=$((SECONDS + 330 * 60)); worker_run_id=""
+          while (( SECONDS < deadline )); do
+            c="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100" --jq '[.[] | select(.body | startswith("CF_RESULT "))] | last | .body // empty')"
+            if [[ -n "$c" ]]; then
+              result_json="$(sed 's/^CF_RESULT //' <<< "$c")"
+              worker_run_id="$(jq -r '.worker_run_id' <<< "$result_json")"
+              echo "worker_run_id=$worker_run_id" >> "$GITHUB_OUTPUT"
+              echo "job_status=$(jq -r '.status' <<< "$result_json")" >> "$GITHUB_OUTPUT"
+              break
+            fi
+            active="$(gh api "$workflow_path" --jq '[.workflow_runs[] | select(.status=="queued" or .status=="in_progress")] | length')"
+            if [[ "$active" == "0" ]]; then
+              gh api --method PATCH "$issue_path" -f "labels[]=cf-queued" --silent
+              gh workflow run worker-a.yml --ref "$GITHUB_REF_NAME" -f "session_minutes=$SESSION_MINUTES" -f "idle_timeout_seconds=$IDLE_TIMEOUT_SECONDS"
+            fi
+            sleep 10
+          done
+          [[ -n "$worker_run_id" ]] || { echo "Timed out waiting for worker result"; exit 1; }
+          while (( SECONDS < deadline )); do
+            r="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$worker_run_id")"
+            [[ "$(jq -r '.status' <<< "$r")" == "completed" ]] && exit 0
+            sleep 10
+          done
+          echo "Timed out waiting for A artifact"; exit 1
+      - name: Download A session artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: worker-session-${ steps.wait.outputs.worker_run_id }}
+          run-id: ${ steps.wait.outputs.worker_run_id }}
+          github-token: ${ secrets.GITHUB_TOKEN }}
+          path: worker-session
+      - name: Package this request
+        env:
+          ISSUE_NUMBER: ${ steps.submit.outputs.issue_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p character-foundry-result
+          cp -a "worker-session/results/$ISSUE_NUMBER/." character-foundry-result/
+          cp worker-session/session_summary.json character-foundry-result/ || true
+      - name: Publish B result artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: character-foundry-result-${ steps.submit.outputs.job_id }}
+          path: character-foundry-result/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Fail visibly if worker task failed
+        if: steps.wait.outputs.job_status == 'failed'
+        run: exit 1

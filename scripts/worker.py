@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+import json,os,pathlib,subprocess,time,urllib.error,urllib.parse,urllib.request
+from datetime import datetime,timezone
+API="https://api.github.com"; REPO=os.environ["GITHUB_REPOSITORY"]; TOKEN=os.environ["GITHUB_TOKEN"]
+RUN_ID=int(os.environ["GITHUB_RUN_ID"]); RUN_URL=f"https://github.com/{REPO}/actions/runs/{RUN_ID}"
+BLENDER=os.environ["BLENDER_BIN"]; ROOT=pathlib.Path(os.environ.get("GITHUB_WORKSPACE",".")); OUT=ROOT/"worker-output"; RESULTS=OUT/"results"
+def now(): return datetime.now(timezone.utc).isoformat()
+def api(method,path,payload=None):
+ d=None if payload is None else json.dumps(payload).encode(); r=urllib.request.Request(API+path,data=d,method=method)
+ r.add_header("Authorization",f"Bearer {TOKEN}"); r.add_header("Accept","application/vnd.github+json"); r.add_header("X-GitHub-Api-Version","2022-11-28")
+ if d is not None:r.add_header("Content-Type","application/json")
+ try:
+  with urllib.request.urlopen(r,timeout=30) as x:
+   b=x.read(); return json.loads(b) if b else None
+ except urllib.error.HTTPError as e: raise RuntimeError(f"GitHub API HTTP {e.code}: {e.read().decode('utf-8','replace')}") from e
+def ensure_labels():
+ have={x["name"] for x in api("GET",f"/repos/{REPO}/labels?per_page=100")}
+ for n,c in [("cf-queued","1d76db"),("cf-running","fbca04"),("cf-completed","0e8a16"),("cf-failed","b60205")]:
+  if n not in have:
+   try:api("POST",f"/repos/{REPO}/labels",{"name":n,"color":c})
+   except RuntimeError as e:
+    if "422" not in str(e):raise
+def comment(n,s):api("POST",f"/repos/{REPO}/issues/{n}/comments",{"body":s})
+def update(n,labels=None,state=None):
+ d={}
+ if labels is not None:d["labels"]=labels
+ if state is not None:d["state"]=state
+ api("PATCH",f"/repos/{REPO}/issues/{n}",d)
+def download(url,path):
+ if urllib.parse.urlparse(url).scheme!="https":raise ValueError("input_url must use HTTPS")
+ req=urllib.request.Request(url,headers={"User-Agent":"CharacterFoundry/1.0"}); total=0
+ with urllib.request.urlopen(req,timeout=60) as r,path.open("wb") as out:
+  if r.headers.get("Content-Length") and int(r.headers["Content-Length"])>100*1024*1024:raise ValueError("Input exceeds 100 MiB")
+  while True:
+   b=r.read(1024*1024)
+   if not b:break
+   total+=len(b)
+   if total>100*1024*1024:raise ValueError("Input exceeds 100 MiB")
+   out.write(b)
+def execute(req,folder):
+ op=req.get("operation")
+ if op=="blender_info":
+  expr="import bpy,json; print('CF_INFO='+json.dumps({'version':bpy.app.version_string,'version_tuple':list(bpy.app.version),'background':bpy.app.background}))"
+  p=subprocess.run([BLENDER,"--background","--factory-startup","--python-expr",expr],cwd=ROOT,capture_output=True,text=True,timeout=180)
+  (folder/"blender.log").write_text(p.stdout+"\n--- STDERR ---\n"+p.stderr)
+  if p.returncode:raise RuntimeError(f"Blender probe exit {p.returncode}")
+  marker=next((s for s in p.stdout.splitlines() if s.startswith("CF_INFO=")),None)
+  if not marker:raise RuntimeError("Blender probe marker missing")
+  return json.loads(marker.split("=",1)[1])
+ if op=="inspect_glb":
+  if not req.get("input_url"):raise ValueError("inspect_glb requires input_url")
+  src,report=folder/"input.glb",folder/"glb_inspection.json"; download(req["input_url"],src)
+  p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/inspect_glb.py"),"--",str(src),str(report)],cwd=ROOT,capture_output=True,text=True,timeout=900)
+  (folder/"blender.log").write_text(p.stdout+"\n--- STDERR ---\n"+p.stderr)
+  if p.returncode or not report.exists():raise RuntimeError(f"GLB inspection exit {p.returncode}")
+  return json.loads(report.read_text())
+ raise ValueError(f"Unsupported operation: {op!r}")
+def process(issue):
+ n=int(issue["number"]); folder=RESULTS/str(n); folder.mkdir(parents=True,exist_ok=True); req={}; started=now()
+ try:
+  req=json.loads(issue.get("body") or "{}"); (folder/"request.json").write_text(json.dumps(req,indent=2))
+  update(n,labels=["cf-running"]); comment(n,f"CF_CLAIMED worker_run_id={RUN_ID} worker_url={RUN_URL}")
+  summary=execute(req,folder); status,error="completed",None
+ except Exception as e:
+  summary=None; status="failed"; error=f"{type(e).__name__}: {e}"; (folder/"error.txt").write_text(error)
+ result={"schema_version":1,"issue_number":n,"job_id":req.get("job_id"),"operation":req.get("operation"),"status":status,"started_at":started,"finished_at":now(),"worker_run_id":RUN_ID,"worker_run_url":RUN_URL,"summary":summary,"error":error}
+ (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
+ comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
+ print(f"[CF] issue={n} status={status}")
+def main():
+ minutes=max(1,min(int(os.getenv("SESSION_MINUTES","240")),300)); idle=max(30,min(int(os.getenv("IDLE_TIMEOUT_SECONDS","180")),1800))
+ end=time.monotonic()+minutes*60; last=time.monotonic(); RESULTS.mkdir(parents=True,exist_ok=True); OUT.mkdir(parents=True,exist_ok=True); ensure_labels()
+ print(f"[CF] Worker online: run={RUN_ID}, max={minutes}m, idle={idle}s")
+ while time.monotonic()<end:
+  issues=api("GET",f"/repos/{REPO}/issues?state=open&labels=cf-queued&per_page=100&sort=created&direction=asc")
+  queue=[x for x in issues if "pull_request" not in x]
+  if queue:
+   for item in queue:
+    if time.monotonic()>=end:break
+    process(item); last=time.monotonic()
+   continue
+  if time.monotonic()-last>=idle:print("[CF] Idle timeout");break
+  time.sleep(10)
+ (OUT/"session_summary.json").write_text(json.dumps({"worker_run_id":RUN_ID,"worker_run_url":RUN_URL,"ended_at":now(),"result_issue_numbers":sorted(int(p.name) for p in RESULTS.iterdir() if p.is_dir())},indent=2))
+if __name__=="__main__":main()

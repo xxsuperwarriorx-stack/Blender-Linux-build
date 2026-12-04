@@ -1,0 +1,65 @@
+name: A - Blender Worker
+run-name: CF Worker session #${ github.run_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      session_minutes:
+        description: "Maximum session length (1-300 minutes)"
+        required: true
+        default: "240"
+        type: string
+      idle_timeout_seconds:
+        description: "Stop after idle time without queued work"
+        required: true
+        default: "180"
+        type: string
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: character-foundry-blender-worker
+  cancel-in-progress: false
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Discover latest Blender 4.5 LTS
+        id: blender
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import re,urllib.request
+          base="https://download.blender.org/release/Blender4.5/"
+          html=urllib.request.urlopen(urllib.request.Request(base,headers={"User-Agent":"CharacterFoundry/1.0"}),timeout=30).read().decode()
+          found=re.findall(r'href="(blender-(4\.5\.\d+)-linux-x64\.tar\.xz)"',html)
+          if not found:raise SystemExit("No official Blender 4.5 LTS archive found")
+          filename,version=max(found,key=lambda x:tuple(map(int,x[1].split("."))))
+          print(f"version={version}");print(f"filename={filename}");print(f"url={base}{filename}")
+          PY
+      - name: Download and unpack Blender once per A session
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 "${ steps.blender.outputs.url }}" -o "$RUNNER_TEMP/${ steps.blender.outputs.filename }}"
+          mkdir -p "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/${ steps.blender.outputs.filename }}" -C "$RUNNER_TEMP/blender"
+          BIN="$(find "$RUNNER_TEMP/blender" -type f -path '*/blender' -perm -u+x | head -n 1)"
+          test -n "$BIN"
+          echo "BLENDER_BIN=$BIN" >> "$GITHUB_ENV"
+          "$BIN" --background --factory-startup --python-expr "import bpy;print('CF_BLENDER_READY='+bpy.app.version_string)"
+      - name: Run bounded queue worker
+        env:
+          GITHUB_TOKEN: ${ secrets.GITHUB_TOKEN }}
+          SESSION_MINUTES: ${ inputs.session_minutes }}
+          IDLE_TIMEOUT_SECONDS: ${ inputs.idle_timeout_seconds }}
+        run: python3 scripts/worker.py
+      - name: Upload worker session results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-session-${ github.run_id }}
+          path: worker-output/
+          if-no-files-found: warn
+          retention-days: 3
