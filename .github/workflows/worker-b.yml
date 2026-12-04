@@ -18,7 +18,6 @@ on:
         default: "{}"
         type: string
 permissions:
-  actions: write
   contents: read
   issues: write
 jobs:
@@ -42,7 +41,7 @@ jobs:
             gh api --method POST "repos/$GITHUB_REPOSITORY/labels" -f "name=$name" -f "color=$color" --silent 2>/dev/null || true
           done
           JOB_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          REQUEST="$(jq -cn --arg job_id "$JOB_ID" --arg operation "$OPERATION" --arg input_url "$INPUT_URL" --argjson parameters "$PARAMETERS_JSON" '{schema_version:1,job_id:$job_id,operation:$operation,input_url:$input_url,parameters:$parameters}')"
+          REQUEST="$(jq -cn --arg job_id "$JOB_ID" --arg operation "$OPERATION" --arg input_url "$INPUT_URL" --argjson parameters "${PARAMETERS_JSON:-{}}" '{schema_version:1,job_id:$job_id,operation:$operation,input_url:$input_url,parameters:$parameters}')"
           ISSUE_NUMBER="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" -f "title=[CFQ] $JOB_ID $OPERATION" -f "body=$REQUEST" -f "labels[]=cf-queued" --jq '.number')"
           echo "issue_number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
           echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
