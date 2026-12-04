@@ -1,5 +1,5 @@
 name: B - Character Foundry Job Client
-run-name: CF Job - ${{ inputs.operation }}
+run-name: CF Job - ${{ inputs.operation || github.event.issue.title || 'queue request' }}
 on:
   workflow_dispatch:
     inputs:
@@ -17,19 +17,25 @@ on:
         required: false
         default: "{}"
         type: string
+  issues:
+    types: [opened]
 permissions:
+  actions: read
   contents: read
   issues: write
 jobs:
   submit-and-wait:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[CFQ]'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
-      - name: Submit queue request
+      - name: Connect request to a currently active A session
         id: submit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
           OPERATION: ${{ inputs.operation }}
           INPUT_URL: ${{ inputs.input_url }}
           PARAMETERS_JSON: ${{ inputs.parameters_json }}
@@ -40,34 +46,74 @@ jobs:
             name="$(cut -d: -f1 <<< "$spec")"; color="$(cut -d: -f2 <<< "$spec")"
             gh api --method POST "repos/$GITHUB_REPOSITORY/labels" -f "name=$name" -f "color=$color" --silent 2>/dev/null || true
           done
-          JOB_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          REQUEST="$(jq -cn --arg job_id "$JOB_ID" --arg operation "$OPERATION" --arg input_url "$INPUT_URL" --argjson parameters "${PARAMETERS_JSON:-{}}" '{schema_version:1,job_id:$job_id,operation:$operation,input_url:$input_url,parameters:$parameters}')"
-          ISSUE_NUMBER="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" -f "title=[CFQ] $JOB_ID $OPERATION" -f "body=$REQUEST" -f "labels[]=cf-queued" --jq '.number')"
+          ISSUE_NUMBER="$EVENT_ISSUE_NUMBER"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            JOB_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            REQUEST="$(jq -cn --arg job_id "$JOB_ID" --arg operation "$OPERATION" --arg input_url "${INPUT_URL:-}" --argjson parameters "${PARAMETERS_JSON:-{}}" '{schema_version:1,job_id:$job_id,operation:$operation,input_url:$input_url,parameters:$parameters}')"
+            ISSUE_NUMBER="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" -f "title=[CFQ] $JOB_ID $OPERATION" -f "body=$REQUEST" -f "labels[]=cf-queued" --jq '.number')"
+          else
+            JOB_ID="issue-$ISSUE_NUMBER"
+            REQUEST="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '.body')"
+            jq -e '.operation == "blender_info" or .operation == "inspect_glb"' <<< "$REQUEST" >/dev/null
+            JOB_ID="$(jq -r --arg fallback "$JOB_ID" '.job_id // $fallback' <<< "$REQUEST")"
+          fi
+          deadline=$((SECONDS + 300))
+          TARGET=""
+          while (( SECONDS < deadline )); do
+            TARGET="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | last | .id // empty')"
+            [[ -n "$TARGET" ]] && break
+            sleep 5
+          done
+          if [[ -z "$TARGET" ]]; then
+            echo "No active A session appeared within 5 minutes. B will not connect to a past or queued run."
+            exit 1
+          fi
+          REQUEST="$(jq -c --arg target "$TARGET" --arg job "$JOB_ID" '. + {job_id:$job,target_worker_run_id:($target|tonumber)}' <<< "$REQUEST")"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" -f "body=$REQUEST" --silent
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/labels" -f "labels[]=cf-queued" --silent
           echo "issue_number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
           echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
-      - name: Wait for independent A worker to return this task result
+          echo "target_worker_run_id=$TARGET" >> "$GITHUB_OUTPUT"
+          echo "Connected request $ISSUE_NUMBER to active A run $TARGET"
+      - name: Wait for this active A session and rebind only to a newer active session if needed
         id: wait
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
+          INITIAL_TARGET: ${{ steps.submit.outputs.target_worker_run_id }}
         shell: bash
         run: |
           set -euo pipefail
           issue_path="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
+          target="$INITIAL_TARGET"
           deadline=$((SECONDS + 320 * 60))
           while (( SECONDS < deadline )); do
-            c="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100" --jq '[.[] | select(.body | startswith("CF_RESULT "))] | last | .body // empty')"
-            if [[ -n "$c" ]]; then
-              result_json="$(sed 's/^CF_RESULT //' <<< "$c")"
-              printf '%s\n' "$result_json" > "$RUNNER_TEMP/cf-result.json"
+            comments="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100")"
+            result_json="$(jq -r --arg target "$target" '[.[] | select(.body | startswith("CF_RESULT ")) | .body[10:] | fromjson? | select((.worker_run_id|tostring)==$target)] | last // empty | if . == "" then "" else tojson end' <<< "$comments")"
+            if [[ -n "$result_json" ]]; then
+              printf '%s
+' "$result_json" > "$RUNNER_TEMP/cf-result.json"
               echo "result_path=$RUNNER_TEMP/cf-result.json" >> "$GITHUB_OUTPUT"
               echo "job_status=$(jq -r '.status' <<< "$result_json")" >> "$GITHUB_OUTPUT"
-              echo "worker_run_id=$(jq -r '.worker_run_id' <<< "$result_json")" >> "$GITHUB_OUTPUT"
               exit 0
+            fi
+            active="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50")"
+            target_active="$(jq -r --arg target "$target" '[.workflow_runs[] | select((.id|tostring)==$target and .status=="in_progress")] | length' <<< "$active")"
+            if [[ "$target_active" == "0" ]]; then
+              next="$(jq -r '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | last | .id // empty' <<< "$active")"
+              if [[ -n "$next" && "$next" != "$target" ]]; then
+                issue="$(gh api "$issue_path")"
+                body="$(jq -r '.body' <<< "$issue")"
+                body="$(jq -c --arg target "$next" '. + {target_worker_run_id:($target|tonumber)}' <<< "$body")"
+                gh api --method PATCH "$issue_path" -f "body=$body" --silent
+                gh api --method PUT "$issue_path/labels" -f "labels[]=cf-queued" --silent
+                target="$next"
+                echo "Rebound request to currently active A run $target"
+              fi
             fi
             sleep 10
           done
-          echo "Timed out waiting for worker result"; exit 1
+          echo "Timed out waiting for an active A worker result"; exit 1
       - name: Package this task result
         env:
           RESULT_PATH: ${{ steps.wait.outputs.result_path }}
