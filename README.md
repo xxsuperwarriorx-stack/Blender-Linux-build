@@ -6,7 +6,7 @@ Two independent GitHub Actions workflows with bounded, ephemeral runners; no per
 - Creating a GitHub issue whose title starts with `[CFQ]` automatically triggers **A** and **B** as two independent workflows.
 - **A** checks whether another A run is already active. If none exists, it downloads official Blender 4.5 LTS once and starts its bounded queue worker. If an A session is already active, the extra A trigger exits without creating a second worker.
 - **B** independently finds an A workflow run whose status is exactly `in_progress`. It never connects to queued, completed, cancelled, or historical A runs.
-- B writes that active A run ID into the request as `target_worker_run_id`. A processes only requests explicitly addressed to its own run ID.
+- B writes that active A run ID into the request as `target_worker_run_id`. A processes only requests explicitly addressed to its own run ID. If multiple A startup gates overlap, the oldest active run wins, avoiding a race where all startup gates could skip.
 - If the selected A run ends before returning the result, B may rebind the request only to a different A run that is currently `in_progress`; otherwise it waits. It never accepts a result from an old run.
 - B receives the per-request `CF_RESULT` and publishes its own job artifact. A remains available for other requests until its idle timeout or maximum session length.
 
@@ -31,3 +31,7 @@ Inspection is diagnostic only. It does not modify the source or certify animatio
 - Private storage/authenticated input transfer is required before sending commercial source assets.
 - Only HTTPS inputs are accepted; download limit is 100 MiB.
 - The current result channel is JSON comments. Binary model exports need a separate artifact relay before those operations are enabled.
+
+
+## Verified smoke test
+On 2026-12-04, issue #4 automatically triggered independent A and B workflows. B bound to active A run `47447186839`; A ran Blender `4.5.17 LTS` in background and returned a successful `blender_info` result. B completed successfully and published `character-foundry-result-smoke-20261204-auto3`.
