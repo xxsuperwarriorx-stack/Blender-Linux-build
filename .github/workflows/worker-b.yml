@@ -60,7 +60,7 @@ jobs:
           deadline=$((SECONDS + 300))
           TARGET=""
           while (( SECONDS < deadline )); do
-            TARGET="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | last | .id // empty')"
+            TARGET="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | first | .id // empty')"
             [[ -n "$TARGET" ]] && break
             sleep 5
           done
