@@ -1,5 +1,5 @@
 name: B - Character Foundry Job Client
-run-name: CF Job - ${ inputs.operation }}
+run-name: CF Job - ${{ inputs.operation }}
 on:
   workflow_dispatch:
     inputs:
@@ -40,10 +40,10 @@ jobs:
       - name: Submit queue request
         id: submit
         env:
-          GH_TOKEN: ${ secrets.GITHUB_TOKEN }}
-          OPERATION: ${ inputs.operation }}
-          INPUT_URL: ${ inputs.input_url }}
-          PARAMETERS_JSON: ${ inputs.parameters_json }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPERATION: ${{ inputs.operation }}
+          INPUT_URL: ${{ inputs.input_url }}
+          PARAMETERS_JSON: ${{ inputs.parameters_json }}
         shell: bash
         run: |
           set -euo pipefail
@@ -59,10 +59,10 @@ jobs:
       - name: Ensure A worker exists and wait for result
         id: wait
         env:
-          GH_TOKEN: ${ secrets.GITHUB_TOKEN }}
-          ISSUE_NUMBER: ${ steps.submit.outputs.issue_number }}
-          SESSION_MINUTES: ${ inputs.session_minutes }}
-          IDLE_TIMEOUT_SECONDS: ${ inputs.idle_timeout_seconds }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
+          SESSION_MINUTES: ${{ inputs.session_minutes }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds }}
         shell: bash
         run: |
           set -euo pipefail
@@ -95,13 +95,13 @@ jobs:
       - name: Download A session artifact
         uses: actions/download-artifact@v4
         with:
-          name: worker-session-${ steps.wait.outputs.worker_run_id }}
-          run-id: ${ steps.wait.outputs.worker_run_id }}
-          github-token: ${ secrets.GITHUB_TOKEN }}
+          name: worker-session-${{ steps.wait.outputs.worker_run_id }}
+          run-id: ${{ steps.wait.outputs.worker_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: worker-session
       - name: Package this request
         env:
-          ISSUE_NUMBER: ${ steps.submit.outputs.issue_number }}
+          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
         run: |
           set -euo pipefail
           mkdir -p character-foundry-result
@@ -110,7 +110,7 @@ jobs:
       - name: Publish B result artifact
         uses: actions/upload-artifact@v4
         with:
-          name: character-foundry-result-${ steps.submit.outputs.job_id }}
+          name: character-foundry-result-${{ steps.submit.outputs.job_id }}
           path: character-foundry-result/
           if-no-files-found: error
           retention-days: 7
