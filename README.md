@@ -35,3 +35,9 @@ Inspection is diagnostic only. It does not modify the source or certify animatio
 
 ## Verified smoke test
 On 2026-12-04, issue #4 automatically triggered independent A and B workflows. B bound to active A run `47447186839`; A ran Blender `4.5.17 LTS` in background and returned a successful `blender_info` result. B completed successfully and published `character-foundry-result-smoke-20261204-auto3`.
+
+
+## Automatic request issue cleanup
+- A keeps request issues available while B reads the `CF_RESULT` and publishes its artifact.
+- After the A worker session ends (idle timeout or session cap), A waits up to 4 minutes for each B client to acknowledge artifact delivery, then deletes the processed request issues through GitHub GraphQL.
+- If deletion is denied by the repository token/permissions, the cleanup step emits a warning and the issue remains closed; it does not affect the B artifact.
