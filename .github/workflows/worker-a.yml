@@ -81,6 +81,11 @@ jobs:
           SESSION_MINUTES: ${{ inputs.session_minutes || '240' }}
           IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '180' }}
         run: python3 scripts/worker.py
+      - name: Delete completed request issues after A session ends
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/cleanup_issues.py
       - name: Upload worker session results
         if: always()
         uses: actions/upload-artifact@v4
