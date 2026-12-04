@@ -1,5 +1,5 @@
 name: A - Blender Worker
-run-name: CF Worker session #${ github.run_id }}
+run-name: CF Worker session #${{ github.run_id }}
 on:
   workflow_dispatch:
     inputs:
@@ -42,24 +42,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 "${ steps.blender.outputs.url }}" -o "$RUNNER_TEMP/${ steps.blender.outputs.filename }}"
+          curl --fail --location --retry 3 "${{ steps.blender.outputs.url }}" -o "$RUNNER_TEMP/${{ steps.blender.outputs.filename }}"
           mkdir -p "$RUNNER_TEMP/blender"
-          tar -xJf "$RUNNER_TEMP/${ steps.blender.outputs.filename }}" -C "$RUNNER_TEMP/blender"
+          tar -xJf "$RUNNER_TEMP/${{ steps.blender.outputs.filename }}" -C "$RUNNER_TEMP/blender"
           BIN="$(find "$RUNNER_TEMP/blender" -type f -path '*/blender' -perm -u+x | head -n 1)"
           test -n "$BIN"
           echo "BLENDER_BIN=$BIN" >> "$GITHUB_ENV"
           "$BIN" --background --factory-startup --python-expr "import bpy;print('CF_BLENDER_READY='+bpy.app.version_string)"
       - name: Run bounded queue worker
         env:
-          GITHUB_TOKEN: ${ secrets.GITHUB_TOKEN }}
-          SESSION_MINUTES: ${ inputs.session_minutes }}
-          IDLE_TIMEOUT_SECONDS: ${ inputs.idle_timeout_seconds }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SESSION_MINUTES: ${{ inputs.session_minutes }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds }}
         run: python3 scripts/worker.py
       - name: Upload worker session results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: worker-session-${ github.run_id }}
+          name: worker-session-${{ github.run_id }}
           path: worker-output/
           if-no-files-found: warn
           retention-days: 3
