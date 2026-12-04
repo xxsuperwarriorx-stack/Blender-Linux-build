@@ -33,13 +33,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          active="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .status == \"in_progress\")] | length")"
-          if (( active > 0 )); then
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "Another A session is already active; this event will reuse it."
-          else
+          owner="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | first | .id // empty')"
+          if [[ "$owner" == "$GITHUB_RUN_ID" ]]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
-            echo "No other active A session; this run may become the worker."
+            echo "This is the oldest active A run and owns the worker session."
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "A run $owner is older and already owns the worker session."
           fi
   worker:
     needs: gate
