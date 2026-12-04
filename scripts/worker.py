@@ -73,7 +73,7 @@ def main():
  print(f"[CF] Worker online: run={RUN_ID}, max={minutes}m, idle={idle}s")
  while time.monotonic()<end:
   issues=api("GET",f"/repos/{REPO}/issues?state=open&labels=cf-queued&per_page=100&sort=created&direction=asc")
-  queue=[x for x in issues if "pull_request" not in x]
+  queue=[]\n  for item in issues:\n   if "pull_request" in item: continue\n   try: request=json.loads(item.get("body") or "{}")\n   except (ValueError,TypeError): continue\n   if str(request.get("target_worker_run_id",""))==str(RUN_ID): queue.append(item)
   if queue:
    for item in queue:
     if time.monotonic()>=end:break
