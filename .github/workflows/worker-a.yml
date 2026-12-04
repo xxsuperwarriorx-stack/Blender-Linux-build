@@ -13,15 +13,41 @@ on:
         required: true
         default: "180"
         type: string
+  issues:
+    types: [opened]
 permissions:
+  actions: read
   contents: read
   issues: write
-concurrency:
-  group: character-foundry-blender-worker
-  cancel-in-progress: false
 jobs:
-  worker:
+  gate:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[CFQ]'))
     runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Avoid duplicate A sessions
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          active="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .status == \"in_progress\")] | length")"
+          if (( active > 0 )); then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Another A session is already active; this event will reuse it."
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "No other active A session; this run may become the worker."
+          fi
+  worker:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: character-foundry-blender-worker
+      cancel-in-progress: false
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
@@ -52,8 +78,8 @@ jobs:
       - name: Run bounded queue worker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SESSION_MINUTES: ${{ inputs.session_minutes }}
-          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds }}
+          SESSION_MINUTES: ${{ inputs.session_minutes || '240' }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '180' }}
         run: python3 scripts/worker.py
       - name: Upload worker session results
         if: always()
