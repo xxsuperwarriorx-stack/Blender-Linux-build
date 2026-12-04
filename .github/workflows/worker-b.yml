@@ -17,16 +17,6 @@ on:
         required: false
         default: "{}"
         type: string
-      session_minutes:
-        description: "Maximum A worker session length"
-        required: true
-        default: "240"
-        type: string
-      idle_timeout_seconds:
-        description: "A worker idle shutdown interval"
-        required: true
-        default: "180"
-        type: string
 permissions:
   actions: write
   contents: read
@@ -56,18 +46,15 @@ jobs:
           ISSUE_NUMBER="$(gh api --method POST "repos/$GITHUB_REPOSITORY/issues" -f "title=[CFQ] $JOB_ID $OPERATION" -f "body=$REQUEST" -f "labels[]=cf-queued" --jq '.number')"
           echo "issue_number=$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
           echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"
-      - name: Ensure A worker exists and wait for this task result
+      - name: Wait for independent A worker to return this task result
         id: wait
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
-          SESSION_MINUTES: ${{ inputs.session_minutes }}
-          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds }}
         shell: bash
         run: |
           set -euo pipefail
           issue_path="repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER"
-          workflow_path="repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?per_page=30"
           deadline=$((SECONDS + 320 * 60))
           while (( SECONDS < deadline )); do
             c="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/comments?per_page=100" --jq '[.[] | select(.body | startswith("CF_RESULT "))] | last | .body // empty')"
@@ -78,11 +65,6 @@ jobs:
               echo "job_status=$(jq -r '.status' <<< "$result_json")" >> "$GITHUB_OUTPUT"
               echo "worker_run_id=$(jq -r '.worker_run_id' <<< "$result_json")" >> "$GITHUB_OUTPUT"
               exit 0
-            fi
-            active="$(gh api "$workflow_path" --jq '[.workflow_runs[] | select(.status=="queued" or .status=="in_progress")] | length')"
-            if [[ "$active" == "0" ]]; then
-              gh api --method PATCH "$issue_path" -f "labels[]=cf-queued" --silent
-              gh workflow run worker-a.yml --ref "$GITHUB_REF_NAME" -f "session_minutes=$SESSION_MINUTES" -f "idle_timeout_seconds=$IDLE_TIMEOUT_SECONDS"
             fi
             sleep 10
           done
