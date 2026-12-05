@@ -103,19 +103,18 @@ def process(issue):
   summary=None; status="failed"; error=f"{type(e).__name__}: {e}"; (folder/"error.txt").write_text(error)
  result={"schema_version":1,"issue_number":n,"job_id":req.get("job_id"),"operation":req.get("operation"),"status":status,"started_at":started,"finished_at":now(),"worker_run_id":RUN_ID,"worker_run_url":RUN_URL,"summary":summary,"error":error}
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
- # Publish this request immediately while A stays online. B can download this
- # immutable per-job artifact without waiting for the A session to end.
- artifact_name=f"cf-a-result-{n}"
- cache_key=f"cf-a-result-{RUN_ID}-{n}"
- cache_path=str(pathlib.Path("worker-output")/"results"/str(n))
- pub=subprocess.run(["node",str(ROOT/"scripts/save_job_cache.mjs"),cache_key,cache_path],cwd=ROOT,capture_output=True,text=True,timeout=600)
- if pub.returncode:
-  status="failed"; result["status"]="failed"; result["error"]=(result.get("error") or "") + f" | artifact publish failed: {(pub.stderr or pub.stdout)[-1500:]}"
-  (folder/"error.txt").write_text(result["error"])
-  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
- else:
-  try: result["cache_key"]=json.loads(pub.stdout.strip().splitlines()[-1])["key"]
-  except Exception: result["cache_key"]=cache_key
+ # Publish a request-scoped artifact directly from A as soon as the job finishes.
+ # This happens while the persistent A worker remains online; B receives the
+ # exact artifact name/id in CF_RESULT and downloads it from this A run.
+ artifact_name=f"cf-a-result-{n}-{RUN_ID}"
+ if status=="completed":
+  try:
+   pub=subprocess.run(["node",str(ROOT/"scripts/publish_job_artifact.mjs"),artifact_name,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
+   if pub.returncode: raise RuntimeError((pub.stderr or pub.stdout)[-2000:])
+   result.update(json.loads(pub.stdout.strip().splitlines()[-1]))
+  except Exception as e:
+   status="failed"; result["status"]="failed"; result["error"]=f"artifact publish failed: {type(e).__name__}: {e}"
+   (folder/"error.txt").write_text(result["error"])
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
  comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
  print(f"[CF] issue={n} status={status}")
