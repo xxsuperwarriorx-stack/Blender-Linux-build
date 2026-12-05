@@ -20,6 +20,7 @@ Two independent GitHub Actions workflows with bounded, ephemeral runners; no per
 ## Initial operations
 - `blender_info`: starts Blender in background mode and reports its version.
 - `inspect_glb`: downloads an HTTPS GLB URL (maximum 100 MiB) and imports it read-only. Reports mesh counts, triangles, UVs, materials, armatures, actions, boundary edges, non-manifold edges and degenerate faces.
+- `rig_step`: adds exactly one explicitly specified bone to a GLB, exports a candidate, and renders 50 multi-angle QA PNGs with render-only tapered bone proxies. B relays the candidate, report, and views into its own artifact. This is structural rigging only: no skin weights or deformation approval.
 
 Inspection is diagnostic only. It does not modify the source or certify animation readiness or engine compatibility.
 
@@ -41,3 +42,6 @@ On 2026-12-04, issue #4 automatically triggered independent A and B workflows. B
 - A keeps request issues available while B reads the `CF_RESULT` and publishes its artifact.
 - After the A worker session ends (idle timeout or session cap), A waits up to 4 minutes for each B client to acknowledge artifact delivery, then deletes the processed request issues through GitHub GraphQL.
 - If deletion is denied by the repository token/permissions, the cleanup step emits a warning and the issue remains closed; it does not affect the B artifact.
+
+
+Incremental rigging details: see [one-bone-per-job QA protocol](docs/rigging-one-bone-per-job.md).
