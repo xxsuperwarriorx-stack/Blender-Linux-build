@@ -133,7 +133,7 @@ jobs:
           done
           [[ "$downloaded" == "1" ]] || { echo "A session artifact was not published in time"; exit 1; }
           mkdir -p character-foundry-result
-          cp -a "$RUNNER_TEMP/a-session/worker-output/results/$ISSUE_NUMBER/." character-foundry-result/
+          cp -a "$RUNNER_TEMP/a-session/results/$ISSUE_NUMBER/." character-foundry-result/
       - name: Package this task result
         env:
           RESULT_PATH: ${{ steps.wait.outputs.result_path }}
