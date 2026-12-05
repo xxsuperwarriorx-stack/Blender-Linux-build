@@ -9,6 +9,9 @@ p=json.loads(pathlib.Path(sys.argv[sys.argv.index("--")+1] if False else args[0]
 # Parameters are supplied as a JSON file via CF_BONE_PARAMS.
 params=json.loads(pathlib.Path(__import__("os").environ["CF_BONE_PARAMS"]).read_text())
 bone=params["bone"]
+action=str(bone.get("action", "add")).lower()
+if action not in ("add", "adjust"):
+    raise ValueError("bone.action must be add or adjust")
 name=str(bone["name"])
 # Requests use glTF's Y-up coordinates; Blender scenes are Z-up after import.
 def gltf_to_blender(v):
@@ -33,15 +36,21 @@ else:
     bpy.context.collection.objects.link(arm)
     arm.show_in_front=True
     arm.data.display_type="BBONE"
-if name in arm.data.bones: raise RuntimeError("Bone already exists: "+name)
+if action == "add" and name in arm.data.bones: raise RuntimeError("Bone already exists: "+name)
+if action == "adjust" and name not in arm.data.bones: raise RuntimeError("Cannot adjust missing bone: "+name)
 bpy.context.view_layer.objects.active=arm
 arm.select_set(True)
 bpy.ops.object.mode_set(mode="EDIT")
-eb=arm.data.edit_bones.new(name)
-eb.head=head; eb.tail=tail
-if parent:
-    if parent not in arm.data.edit_bones: raise RuntimeError("Parent bone not found: "+parent)
-    eb.parent=arm.data.edit_bones[parent]
+if action == "add":
+    eb=arm.data.edit_bones.new(name)
+    eb.head=head; eb.tail=tail
+else:
+    eb=arm.data.edit_bones[name]
+    if "head" in bone: eb.head=head
+    if "tail" in bone: eb.tail=tail
+if "parent" in bone:
+    if parent is not None and parent not in arm.data.edit_bones: raise RuntimeError("Parent bone not found: "+str(parent))
+    eb.parent=arm.data.edit_bones.get(parent) if parent else None
     eb.use_connect=bool(bone.get("use_connect",False))
 for child_name in bone.get("reparent_children", []):
     if child_name not in arm.data.edit_bones: raise RuntimeError("Child bone to reparent not found: "+child_name)
@@ -51,13 +60,17 @@ for child_name in bone.get("reparent_children", []):
 eb.roll=float(bone.get("roll",0.0))
 bpy.ops.object.mode_set(mode="OBJECT")
 db=arm.data.bones[name]
-db.bbone_x=width; db.bbone_z=width
-db.bbone_segments=max(1,min(8,int(bone.get("segments",3))))
+if "width" in bone or action == "add":
+    db.bbone_x=width; db.bbone_z=width
+if "segments" in bone or action == "add":
+    db.bbone_segments=max(1,min(8,int(bone.get("segments",3))))
 arm.data.display_type="BBONE"
 # Keep the imported mesh unchanged; this step creates a structural bone only.
 if verts != sum(len(o.data.vertices) for o in meshes): raise RuntimeError("Vertex count changed unexpectedly")
 # Render-only proxy geometry: Blender armature objects do not appear in offline renders.
 # Excluded from GLB export; these proxies make bone size inspectable in PNG renders.
+head=eb.head.copy(); tail=eb.tail.copy()
+width=max(float(db.bbone_x),float(db.bbone_z))
 direction=tail-head
 mid=(head+tail)*0.5
 bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=width, radius2=width*0.78, depth=direction.length, location=mid)
@@ -135,6 +148,6 @@ bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[arm]: o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.ops.export_scene.gltf(filepath=str(dst),export_format="GLB",use_selection=True)
-report={"schema_version":1,"bone_added":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"bone_hierarchy":[{"name":b.name,"parent":b.parent.name if b.parent else None} for b in arm.data.bones],"reparented_children":list(bone.get("reparent_children", [])),"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
+report={"schema_version":1,"action":action,"bone_changed":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"bone_hierarchy":[{"name":b.name,"parent":b.parent.name if b.parent else None} for b in arm.data.bones],"reparented_children":list(bone.get("reparent_children", [])),"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
 pathlib.Path(report_path).write_text(json.dumps(report,indent=2))
-print("CF_RIG_STEP="+json.dumps({"bone":name,"views":len(views),"vertices":report["vertices_after"],"triangles":report["triangles_after"]}))
+print("CF_RIG_STEP="+json.dumps({"action":action,"bone":name,"views":len(views),"vertices":report["vertices_after"],"triangles":report["triangles_after"]}))
