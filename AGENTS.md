@@ -13,6 +13,16 @@
 - **B must remain a client, not a worker-session supervisor.** It may wait only for its own single request's result, then package/publish that request's artifact and exit. Do not make B perform Blender setup, own the long-lived queue, or process other jobs.
 - If no active A exists, B must fail clearly or wait only for the explicitly documented short startup grace period; it must not silently create a long-lived A session or attach to an old run.
 
+## Keep B requests minimal and fast (HIGH PRIORITY)
+
+- Keep every B payload short: one operation, one bone name, and only the coordinates/fields required for that operation.
+- For ADD, include only the new bone's name, head, tail, parent, and a conservative width; include roll/segments only when needed.
+- For ADJUST, include only the bone name and the exact field(s) being corrected. Omitted fields must remain unchanged.
+- Never repeat the full rig plan, prior history, or unrelated bone definitions in a B issue. Put durable rules in this file/docs, not in every request.
+- Do not combine multiple bones, broad cleanup, weighting, animation, or unrelated QA into one B request. Those are separate atomic jobs.
+- Keep the mandatory visual QA output; optimize request scope and input payload, not by skipping inspection or topology checks.
+- B should return one concise summary plus its candidate, report, and required renders, then exit.
+
 ## Mandatory per-bone loop
 
 1. Select the latest visually accepted candidate GLB.
