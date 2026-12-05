@@ -81,7 +81,7 @@ jobs:
           echo "BLENDER_BIN=$BIN" >> "$GITHUB_ENV"
           "$BIN" --background --factory-startup --python-expr "import bpy;print('CF_BLENDER_READY='+bpy.app.version_string)"
       - name: Install per-request artifact publisher
-        run: npm install --no-save @actions/artifact@6.3.1
+        run: npm install --no-save @actions/cache@4.0.3
       - name: Run bounded queue worker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
