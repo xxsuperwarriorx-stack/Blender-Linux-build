@@ -20,8 +20,7 @@ head=gltf_to_blender(bone["head"]) if "head" in bone else None
 tail=gltf_to_blender(bone["tail"]) if "tail" in bone else None
 if action == "add" and (head is None or tail is None): raise ValueError("Adding a bone requires head and tail")
 if head is not None and tail is not None and (tail-head).length < 1e-5: raise ValueError("Bone head and tail are too close")
-width=float(bone.get("width",0.012))
-if not 0.001 <= width <= 0.12: raise ValueError("Bone width outside safe range 0.001..0.12")
+requested_width=bone.get("width")
 parent=bone.get("parent")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(src))
@@ -29,6 +28,15 @@ meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
 if not meshes: raise RuntimeError("No mesh imported")
 verts=sum(len(o.data.vertices) for o in meshes)
 tris=sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes)
+# Derive a conservative default display radius from the actual character height.
+# Explicit per-bone widths remain possible, but every result records its scale ratio.
+world_corners=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+bounds_min=Vector(tuple(min(v[i] for v in world_corners) for i in range(3)))
+bounds_max=Vector(tuple(max(v[i] for v in world_corners) for i in range(3)))
+model_dimensions=bounds_max-bounds_min
+model_height=max(model_dimensions.z,1e-6)
+width=float(requested_width if requested_width is not None else model_height*0.003)
+if not 0.0005 <= width <= 0.06: raise ValueError("Bone width outside safe range 0.0005..0.06")
 arms=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
 if len(arms)>1: raise RuntimeError("Expected at most one armature")
 if arms: arm=arms[0]
@@ -151,6 +159,6 @@ bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[arm]: o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.ops.export_scene.gltf(filepath=str(dst),export_format="GLB",use_selection=True)
-report={"schema_version":1,"action":action,"bone_changed":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"bone_hierarchy":[{"name":b.name,"parent":b.parent.name if b.parent else None} for b in arm.data.bones],"reparented_children":list(bone.get("reparent_children", [])),"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
+report={"schema_version":1,"action":action,"bone_changed":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"width_to_model_height":width/model_height,"model_dimensions_blender":[float(v) for v in model_dimensions],"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"bone_hierarchy":[{"name":b.name,"parent":b.parent.name if b.parent else None} for b in arm.data.bones],"reparented_children":list(bone.get("reparent_children", [])),"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
 pathlib.Path(report_path).write_text(json.dumps(report,indent=2))
 print("CF_RIG_STEP="+json.dumps({"action":action,"bone":name,"views":len(views),"vertices":report["vertices_after"],"triangles":report["triangles_after"]}))
