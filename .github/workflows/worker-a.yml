@@ -79,7 +79,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SESSION_MINUTES: ${{ inputs.session_minutes || '240' }}
-          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '180' }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '60' }}
         run: python3 scripts/worker.py
       - name: Upload worker session results
         if: always()
