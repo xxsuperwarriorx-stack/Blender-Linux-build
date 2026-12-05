@@ -115,6 +115,7 @@ jobs:
           done
           echo "Timed out waiting for an active A worker result"; exit 1
       - name: Restore this request's A result from the handoff cache
+        id: handoff
         if: steps.wait.outputs.job_status == 'completed'
         uses: actions/cache/restore@v4
         with:
@@ -124,6 +125,7 @@ jobs:
         if: steps.wait.outputs.job_status == 'completed'
         run: |
           set -euo pipefail
+          [[ "${{ steps.handoff.outputs.cache-hit }}" == "true" ]] || { echo "A per-request handoff cache was not found"; exit 1; }
           test -d "$RUNNER_TEMP/a-session"
           mkdir -p character-foundry-result
           cp -a "$RUNNER_TEMP/a-session/." character-foundry-result/
