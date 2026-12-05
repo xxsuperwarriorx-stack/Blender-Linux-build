@@ -54,6 +54,11 @@ No pose/deformation test is considered passed until the resulting rig has been e
 - QA renders temporarily apply a translucent ghost material to the mesh so the internal bone can be inspected. The original material slots are restored before GLB export; QA proxy meshes and the temporary material are not exported.
 - GLB export may split shared vertex records at per-corner attribute boundaries (for example normals); validation should therefore compare unique vertex positions and triangle connectivity, not only the raw accessor vertex count.
 
+### Chaining working candidates and hierarchy
+
+- A follow-up rig request may provide input_artifact_id instead of input_url. The worker downloads the prior A-session artifact with its GitHub token and extracts its single candidate.glb, avoiding another Dropbox copy for every intermediate step.
+- A B job still adds exactly one new bone. It may also list reparent_children to attach existing bones beneath the new bone and connect matching endpoints. This allows the hierarchy to be built in anatomical order even when the head bone was created first.
+
 ## Implemented worker operation: `rig_step`
 
 The queue worker now accepts `operation: "rig_step"`. Required request shape:
