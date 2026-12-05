@@ -9,9 +9,9 @@ on:
         default: "240"
         type: string
       idle_timeout_seconds:
-        description: "Stop after idle time without queued work"
+        description: "Stop after idle time without queued work (60-1800 seconds)"
         required: true
-        default: "180"
+        default: "1800"
         type: string
 permissions:
   actions: read
@@ -86,7 +86,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SESSION_MINUTES: ${{ inputs.session_minutes || '240' }}
-          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '180' }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '1800' }}
           EGL_PLATFORM: surfaceless
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: python3 scripts/worker.py
