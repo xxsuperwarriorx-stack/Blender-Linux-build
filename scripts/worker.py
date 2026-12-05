@@ -41,25 +41,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,req,fp,code,msg,headers,newurl):return None
 def download_artifact(artifact_id,path):
  if not str(artifact_id).isdigit():raise ValueError("input_artifact_id must be an integer")
- url=f"{API}/repos/{REPO}/actions/artifacts/{int(artifact_id)}/zip"
- request=urllib.request.Request(url,headers={"Authorization":f"Bearer {TOKEN}","Accept":"application/vnd.github+json","User-Agent":"CharacterFoundry/1.0"})
- opener=urllib.request.build_opener(NoRedirect)
- try:
-  response=opener.open(request,timeout=120)
- except urllib.error.HTTPError as error:
-  if error.code not in (301,302,303,307,308):raise
-  location=error.headers.get("Location")
-  error.close()
-  if not location:raise RuntimeError("GitHub artifact redirect did not include Location")
-  response=urllib.request.urlopen(urllib.request.Request(location,headers={"User-Agent":"CharacterFoundry/1.0"}),timeout=120)
- total=0
- with response,path.open("wb") as out:
-  while True:
-   block=response.read(1024*1024)
-   if not block:break
-   total+=len(block)
-   if total>100*1024*1024:raise ValueError("Input artifact exceeds 100 MiB")
-   out.write(block)
+ # Use GitHub CLI for artifact transfer: it handles GitHub's short-lived
+ # artifact redirect/SAS flow without leaking the API Authorization header.
+ meta=api("GET",f"/repos/{REPO}/actions/artifacts/{int(artifact_id)}")
+ run_id=int(meta["workflow_run"]["id"])
+ target=path.parent/"source-artifact"
+ target.mkdir(parents=True,exist_ok=True)
+ env=os.environ.copy(); env["GH_TOKEN"]=TOKEN
+ command=["gh","run","download",str(run_id),"--repo",REPO,"--name",f"worker-session-{run_id}","--dir",str(target)]
+ p=subprocess.run(command,cwd=ROOT,env=env,capture_output=True,text=True,timeout=180)
+ if p.returncode:raise RuntimeError(f"gh run download failed ({p.returncode}): {(p.stderr or p.stdout)[-2000:]}")
+ matches=list(target.rglob("candidate.glb"))
+ if len(matches)!=1:raise RuntimeError(f"Expected one candidate.glb in downloaded A artifact, found {len(matches)}")
+ if matches[0].stat().st_size>100*1024*1024:raise ValueError("Input artifact exceeds 100 MiB")
+ shutil.copyfile(matches[0],path)
+ shutil.rmtree(target,ignore_errors=True)
 def execute(req,folder):
  op=req.get("operation")
  if op=="blender_info":
