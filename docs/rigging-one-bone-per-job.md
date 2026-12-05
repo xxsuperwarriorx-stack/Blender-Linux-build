@@ -1,3 +1,12 @@
+> **CRITICAL AGENT RULE — A/B separation (mandatory; see also root `AGENTS.md`)**
+>
+> **A = one long-lived Blender session. B = one short, atomic job.**
+> Start A deliberately and reuse that active session for sequential work. Each B request must do exactly one bone (or one explicitly named segment), publish its own candidate/report/visual-QA artifact, acknowledge delivery, and exit. Do not run an entire skeleton or a long production phase as one B job. Do not start a new A for every bone. B must bind only to an A run whose status is exactly `in_progress`; never use a queued, completed, cancelled, or historical A run.
+>
+> **Required loop:** accepted candidate → B adds one bone → A processes that request → B publishes one result and exits → inspect real multi-angle renders → approve or revise the same bone → only then submit the next B. A green exit code is not visual approval.
+>
+> If no active A exists, B must fail clearly (or use only a documented short startup grace period); it must not silently create/own a long-lived A session. Preserve A=3-day and B=7-day artifact retention. Do not make unnecessary duplicates.
+
 # Character Foundry — Rigging one bone per B job
 
 ## Required workflow
