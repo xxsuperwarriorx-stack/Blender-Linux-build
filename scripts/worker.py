@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,os,pathlib,subprocess,time,urllib.error,urllib.parse,urllib.request
+import json,os,pathlib,shutil,subprocess,time,urllib.error,urllib.parse,urllib.request,zipfile
 from datetime import datetime,timezone
 API="https://api.github.com"; REPO=os.environ["GITHUB_REPOSITORY"]; TOKEN=os.environ["GITHUB_TOKEN"]
 RUN_ID=int(os.environ["GITHUB_RUN_ID"]); RUN_URL=f"https://github.com/{REPO}/actions/runs/{RUN_ID}"
@@ -37,6 +37,18 @@ def download(url,path):
    total+=len(b)
    if total>100*1024*1024:raise ValueError("Input exceeds 100 MiB")
    out.write(b)
+def download_artifact(artifact_id,path):
+ if not str(artifact_id).isdigit():raise ValueError("input_artifact_id must be an integer")
+ url=f"{API}/repos/{REPO}/actions/artifacts/{int(artifact_id)}/zip"
+ request=urllib.request.Request(url,headers={"Authorization":f"Bearer {TOKEN}","Accept":"application/vnd.github+json","User-Agent":"CharacterFoundry/1.0"})
+ total=0
+ with urllib.request.urlopen(request,timeout=120) as response,path.open("wb") as out:
+  while True:
+   block=response.read(1024*1024)
+   if not block:break
+   total+=len(block)
+   if total>100*1024*1024:raise ValueError("Input artifact exceeds 100 MiB")
+   out.write(block)
 def execute(req,folder):
  op=req.get("operation")
  if op=="blender_info":
@@ -48,11 +60,20 @@ def execute(req,folder):
   if not marker:raise RuntimeError("Blender probe marker missing")
   return json.loads(marker.split("=",1)[1])
  if op=="rig_step":
-  if not req.get("input_url"):raise ValueError("rig_step requires input_url")
+  artifact_id=req.get("input_artifact_id")
+  if not req.get("input_url") and not artifact_id:raise ValueError("rig_step requires input_url or input_artifact_id")
   bone=req.get("parameters",{}).get("bone")
   if not isinstance(bone,dict):raise ValueError("rig_step requires parameters.bone")
   src=folder/"input.glb"; dst=folder/"candidate.glb"; report=folder/"rig_step.json"; params=folder/"bone_params.json"
-  download(req["input_url"],src); params.write_text(json.dumps({"bone":bone},ensure_ascii=False))
+  if artifact_id:
+   archive=folder/"source_artifact.zip"; download_artifact(artifact_id,archive)
+   with zipfile.ZipFile(archive) as bundle:
+    matches=[name for name in bundle.namelist() if name=="candidate.glb" or name.endswith("/candidate.glb")]
+    if len(matches)!=1:raise RuntimeError(f"Expected one candidate.glb in input artifact, found {len(matches)}")
+    with bundle.open(matches[0]) as source,src.open("wb") as target:shutil.copyfileobj(source,target)
+   archive.unlink(missing_ok=True)
+  else:download(req["input_url"],src)
+  params.write_text(json.dumps({"bone":bone},ensure_ascii=False))
   env=os.environ.copy(); env["CF_BONE_PARAMS"]=str(params)
   p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/rig_step.py"),"--",str(src),str(dst),str(report)],cwd=ROOT,env=env,capture_output=True,text=True,timeout=1800)
   (folder/"blender.log").write_text(p.stdout+"\n--- STDERR ---\n"+p.stderr)
