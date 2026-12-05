@@ -1,0 +1,46 @@
+# Character Foundry — Rigging one bone per B job
+
+## Required workflow
+
+A rig is built incrementally. A B request may add exactly one bone (or one explicitly named segment) to the current working armature. It must not silently create the rest of the skeleton.
+
+For every step:
+1. Load the latest working GLB and verify its mesh signature (85,940 vertices / 172,304 triangles for Shadow Star Girl v2).
+2. Add exactly one named bone with explicit head, tail, parent, deform flag, roll, and display-width settings.
+3. Save a candidate GLB and a machine-readable step report.
+4. Render the candidate from at least 12 views: 8 azimuths at elevations +30°, 0°, and -30° for a full set, plus top and bottom checks where the region requires them. For hands/fingers, use tighter framing and add +60°/-60° views.
+5. Inspect for bone placement outside the anatomy, wrong pivot, implausible width, intersections with neighboring bones, and clipping through skin.
+6. Return the candidate, renders, exact bone parameters, topology signature, and pass/fail findings to B.
+7. Do not mark the step approved automatically. The next bone step is queued only after inspection accepts the current result; otherwise revise the same bone.
+
+## Display and anatomy rules
+
+- The skeleton follows the model's Y-up axis.
+- Use a restrained display scale. No default oversized octahedra or thick cylinders.
+- Bone display width is independent of mesh deformation. Never enlarge the mesh or alter topology to make a bone look visible.
+- Where variable bone visualization is required, use B-Bone display dimensions or a dedicated non-deforming visualization layer. Keep deformation bones anatomically centered.
+- Widths must be proportional to local anatomy: pelvis/chest are broader than wrists/fingers, but no bone may exceed the body's silhouette or dominate the region it controls.
+- Finger bones must remain legible at the hand inspection scale; never reduce them to sub-pixel lines. Each digit has its own chain; thumb orientation is independent.
+- Place pivots at anatomical centers (shoulder, elbow, wrist, knuckles, finger joints, hip, knee, ankle). Heads and tails remain inside the skin envelope.
+- Preserve source mesh geometry. No decimation, face removal, or vertex merging.
+
+## Required B result package
+
+Each B job must return:
+- candidate GLB;
+- per-view PNGs and one labeled contact sheet;
+- JSON containing bone name, head/tail, parent, roll, display dimensions, vertex/triangle counts, and validation results;
+- a short text note listing any issue that blocks acceptance.
+
+## Approval gates
+
+Reject and revise the same step if:
+- the bone leaves the body envelope or is visibly misplaced from any view;
+- the width is disproportionate to the local body region;
+- the bone pivot does not match the joint center;
+- adjacent bones overlap confusingly or leave a gap at the articulation;
+- topology changes unexpectedly;
+- a finger chain is merged with another digit;
+- the neutral mesh changes shape.
+
+No pose/deformation test is considered passed until the resulting rig has been exercised in Blender and inspected over the full viewing sphere.
