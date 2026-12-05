@@ -114,27 +114,24 @@ jobs:
             sleep 10
           done
           echo "Timed out waiting for an active A worker result"; exit 1
-      - name: Retrieve A session render and model artifacts
+      - name: Restore this request's A result from the handoff cache
         if: steps.wait.outputs.job_status == 'completed'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TARGET_RUN: ${{ steps.wait.outputs.target_worker_run_id }}
-          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/a-session
+          key: cf-a-result-${{ steps.wait.outputs.target_worker_run_id }}-${{ steps.submit.outputs.issue_number }}
+      - name: Verify and stage the per-request result
+        if: steps.wait.outputs.job_status == 'completed'
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/a-session"
-          deadline=$((SECONDS + 120))
-          downloaded=0
-          while (( SECONDS < deadline )); do
-            if gh run download "$TARGET_RUN" --repo "$GITHUB_REPOSITORY" --name "cf-a-result-$ISSUE_NUMBER" --dir "$RUNNER_TEMP/a-session" 2>/dev/null; then
-              downloaded=1
-              break
-            fi
-            sleep 10
-          done
-          [[ "$downloaded" == "1" ]] || { echo "A session artifact was not published in time"; exit 1; }
+          test -d "$RUNNER_TEMP/a-session"
           mkdir -p character-foundry-result
           cp -a "$RUNNER_TEMP/a-session/." character-foundry-result/
+          if [[ "${{ inputs.operation }}" == "rig_step" || "$(jq -r '.operation' "$RUNNER_TEMP/cf-result.json")" == "rig_step" ]]; then
+            test -s character-foundry-result/candidate.glb
+            test -s character-foundry-result/rig_step.json
+            test -d character-foundry-result/views
+          fi
       - name: Package this task result
         env:
           RESULT_PATH: ${{ steps.wait.outputs.result_path }}
