@@ -65,7 +65,7 @@ jobs:
             sleep 5
           done
           if [[ -z "$TARGET" ]]; then
-            echo "No active A session appeared within 5 minutes. B will not connect to a past or queued run."
+            echo "No active A session appeared within 2 minutes. B will not connect to a past or queued run."
             exit 1
           fi
           REQUEST="$(jq -c --arg target "$TARGET" --arg job "$JOB_ID" '. + {job_id:$job,target_worker_run_id:($target|tonumber)}' <<< "$REQUEST")"
