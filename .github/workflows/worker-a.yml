@@ -1,6 +1,8 @@
 name: A - Blender Worker
 run-name: CF Worker session #${{ github.run_id }}
 on:
+  issues:
+    types: [opened]
   workflow_dispatch:
     inputs:
       session_minutes:
@@ -19,7 +21,7 @@ permissions:
   issues: write
 jobs:
   gate:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[CFA-START]'))
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
