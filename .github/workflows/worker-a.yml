@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          owner="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/worker-a.yml/runs?status=in_progress&per_page=50" --jq '[.workflow_runs[] | select(.status=="in_progress")] | sort_by(.run_number) | first | .id // empty')"
+          owner="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=in_progress&per_page=100" --jq '[.workflow_runs[] | select(.status=="in_progress" and .path==".github/workflows/worker-a.yml")] | sort_by(.run_number) | first | .id // empty')"
           if [[ "$owner" == "$GITHUB_RUN_ID" ]]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
             echo "This is the oldest active A run and owns the worker session."
