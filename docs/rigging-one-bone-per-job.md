@@ -65,7 +65,7 @@ No pose/deformation test is considered passed until the resulting rig has been e
 
 ### Chaining working candidates and hierarchy
 
-- A follow-up rig request may provide input_artifact_id instead of input_url. The worker downloads the prior A-session artifact with its GitHub token and extracts its single candidate.glb, avoiding another Dropbox copy for every intermediate step.
+- A follow-up rig request may provide input_artifact_id instead of input_url. The worker resolves the artifact metadata (including its actual artifact name and owning run), downloads that exact immutable artifact with its GitHub token, and extracts its single candidate.glb. This supports per-request A artifacts and prior B result artifacts without extra Dropbox copies.
 - A B job still adds exactly one new bone. It may also list reparent_children to attach existing bones beneath the new bone and connect matching endpoints. This allows the hierarchy to be built in anatomical order even when the head bone was created first.
 
 ## Implemented worker operation: `rig_step`
@@ -91,6 +91,6 @@ The queue worker now accepts `operation: "rig_step"`. Required request shape:
 }
 ```
 
-Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each request adds exactly one bone, writes `candidate.glb`, `rig_step.json`, a Blender log, and 42 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. The B workflow relays the A session result folder into its own artifact after the A session artifact is published.
+Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each request adds exactly one bone, writes `candidate.glb`, `rig_step.json`, a Blender log, and 42 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. A publishes an immutable per-request artifact immediately after processing each issue, without ending the session. B downloads that one artifact, packages it as its own 7-day artifact, acknowledges delivery, and exits. The final A session archive remains a separate 3-day diagnostic artifact.
 
 This operation currently adds structural bones only. It does not assign skin weights, animate, or certify deformation. Those are separate later stages and must not be reported as completed by this operation.
