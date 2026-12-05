@@ -55,6 +55,14 @@ Reject and revise the same step if:
 No pose/deformation test is considered passed until the resulting rig has been exercised in Blender and inspected over the full viewing sphere.
 
 
+## Persistent A code refresh (mandatory)
+
+- A keeps one Blender installation and one long-lived queue session. It must not require a new A run for every bone.
+- Before processing queued work, the A worker checks `origin/main` for updates. If the repository changed, it fast-forwards its workspace and re-executes the worker process in the same Actions run, preserving the existing Blender binary, run ID, output directory, and session.
+- The refreshed worker then invokes the current `scripts/rig_step.py` for the next B request. This makes fixes committed to main available to the active A between jobs without reinstalling Blender or discarding the session.
+- A currently running session that predates this refresh mechanism cannot retroactively acquire it. Let that session finish; the next A session will have hot-refresh enabled. Never claim that a commit has reached an already-running A until its worker log confirms the refreshed commit SHA.
+- Do not refresh/reset the repository while a B job is executing. Refresh only between jobs, before claiming the next queued request.
+
 ## Coordinate and render QA corrections
 
 - Incoming bone coordinates are expressed in the source GLB's glTF Y-up frame. Before creating Blender edit bones, the rig_step script converts each point to Blender's Z-up scene frame as (x, -z, y).
