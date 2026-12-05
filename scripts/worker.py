@@ -104,6 +104,17 @@ def process(issue):
   summary=None; status="failed"; error=f"{type(e).__name__}: {e}"; (folder/"error.txt").write_text(error)
  result={"schema_version":1,"issue_number":n,"job_id":req.get("job_id"),"operation":req.get("operation"),"status":status,"started_at":started,"finished_at":now(),"worker_run_id":RUN_ID,"worker_run_url":RUN_URL,"summary":summary,"error":error}
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
+ # Publish this request immediately while A stays online. B can download this
+ # immutable per-job artifact without waiting for the A session to end.
+ artifact_name=f"cf-a-result-{n}"
+ pub=subprocess.run(["node",str(ROOT/"scripts/publish_job_artifact.mjs"),artifact_name,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
+ if pub.returncode:
+  result["status"]="failed"; result["error"]=(result.get("error") or "") + f" | artifact publish failed: {(pub.stderr or pub.stdout)[-1500:]}"
+  (folder/"error.txt").write_text(result["error"])
+  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
+ else:
+  try: result["artifact_id"]=json.loads(pub.stdout.strip().splitlines()[-1])["id"]
+  except Exception: result["artifact_name"]=artifact_name
  comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
  print(f"[CF] issue={n} status={status}")
 def main():
