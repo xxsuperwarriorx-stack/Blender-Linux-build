@@ -37,12 +37,21 @@ def download(url,path):
    total+=len(b)
    if total>100*1024*1024:raise ValueError("Input exceeds 100 MiB")
    out.write(b)
+class StripAuthorizationRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,req,fp,code,msg,headers,newurl):
+  redirected=super().redirect_request(req,fp,code,msg,headers,newurl)
+  if redirected and urllib.parse.urlparse(newurl).netloc!=urllib.parse.urlparse(req.full_url).netloc:
+   redirected.remove_header("Authorization")
+   redirected.remove_header("Accept")
+   redirected.remove_header("X-GitHub-Api-Version")
+  return redirected
 def download_artifact(artifact_id,path):
  if not str(artifact_id).isdigit():raise ValueError("input_artifact_id must be an integer")
  url=f"{API}/repos/{REPO}/actions/artifacts/{int(artifact_id)}/zip"
  request=urllib.request.Request(url,headers={"Authorization":f"Bearer {TOKEN}","Accept":"application/vnd.github+json","User-Agent":"CharacterFoundry/1.0"})
  total=0
- with urllib.request.urlopen(request,timeout=120) as response,path.open("wb") as out:
+ opener=urllib.request.build_opener(StripAuthorizationRedirect)
+ with opener.open(request,timeout=120) as response,path.open("wb") as out:
   while True:
    block=response.read(1024*1024)
    if not block:break
