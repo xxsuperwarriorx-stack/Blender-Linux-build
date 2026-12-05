@@ -110,7 +110,8 @@ def process(issue):
  # immutable per-job artifact without waiting for the A session to end.
  artifact_name=f"cf-a-result-{n}"
  cache_key=f"cf-a-result-{RUN_ID}-{n}"
- pub=subprocess.run(["node",str(ROOT/"scripts/save_job_cache.mjs"),cache_key,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
+ cache_path=str(pathlib.Path("worker-output")/"results"/str(n))
+ pub=subprocess.run(["node",str(ROOT/"scripts/save_job_cache.mjs"),cache_key,cache_path],cwd=ROOT,capture_output=True,text=True,timeout=600)
  if pub.returncode:
   status="failed"; result["status"]="failed"; result["error"]=(result.get("error") or "") + f" | artifact publish failed: {(pub.stderr or pub.stdout)[-1500:]}"
   (folder/"error.txt").write_text(result["error"])
