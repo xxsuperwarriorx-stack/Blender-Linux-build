@@ -13,15 +13,13 @@ on:
         required: true
         default: "180"
         type: string
-  issues:
-    types: [opened]
 permissions:
   actions: read
   contents: read
   issues: write
 jobs:
   gate:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[CFQ]'))
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
@@ -82,11 +80,13 @@ jobs:
           test -n "$BIN"
           echo "BLENDER_BIN=$BIN" >> "$GITHUB_ENV"
           "$BIN" --background --factory-startup --python-expr "import bpy;print('CF_BLENDER_READY='+bpy.app.version_string)"
+      - name: Install per-request artifact publisher
+        run: npm install --no-save @actions/artifact@6.3.1
       - name: Run bounded queue worker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SESSION_MINUTES: ${{ inputs.session_minutes || '240' }}
-          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '60' }}
+          IDLE_TIMEOUT_SECONDS: ${{ inputs.idle_timeout_seconds || '180' }}
           EGL_PLATFORM: surfaceless
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: python3 scripts/worker.py
