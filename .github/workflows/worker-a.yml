@@ -16,7 +16,7 @@ on:
         default: "1800"
         type: string
 permissions:
-  actions: read
+  actions: write
   contents: read
   issues: write
 jobs:
@@ -83,7 +83,7 @@ jobs:
           echo "BLENDER_BIN=$BIN" >> "$GITHUB_ENV"
           "$BIN" --background --factory-startup --python-expr "import bpy;print('CF_BLENDER_READY='+bpy.app.version_string)"
       - name: Install per-request artifact publisher
-        run: npm install --no-save @actions/cache@4.0.3
+        run: npm install --no-save @actions/artifact@2.2.2
       - name: Run bounded queue worker
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
