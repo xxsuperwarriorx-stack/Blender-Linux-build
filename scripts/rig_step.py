@@ -43,6 +43,11 @@ if parent:
     if parent not in arm.data.edit_bones: raise RuntimeError("Parent bone not found: "+parent)
     eb.parent=arm.data.edit_bones[parent]
     eb.use_connect=bool(bone.get("use_connect",False))
+for child_name in bone.get("reparent_children", []):
+    if child_name not in arm.data.edit_bones: raise RuntimeError("Child bone to reparent not found: "+child_name)
+    child=arm.data.edit_bones[child_name]
+    child.parent=eb
+    child.use_connect=bool(bone.get("connect_reparented_children", True))
 eb.roll=float(bone.get("roll",0.0))
 bpy.ops.object.mode_set(mode="OBJECT")
 db=arm.data.bones[name]
@@ -130,6 +135,6 @@ bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[arm]: o.select_set(True)
 bpy.context.view_layer.objects.active=arm
 bpy.ops.export_scene.gltf(filepath=str(dst),export_format="GLB",use_selection=True)
-report={"schema_version":1,"bone_added":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
+report={"schema_version":1,"bone_added":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":float(bone.get("roll",0.0)),"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"bone_hierarchy":[{"name":b.name,"parent":b.parent.name if b.parent else None} for b in arm.data.bones],"reparented_children":list(bone.get("reparent_children", [])),"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
 pathlib.Path(report_path).write_text(json.dumps(report,indent=2))
 print("CF_RIG_STEP="+json.dumps({"bone":name,"views":len(views),"vertices":report["vertices_after"],"triangles":report["triangles_after"]}))
