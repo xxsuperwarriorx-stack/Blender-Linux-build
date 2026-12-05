@@ -5,24 +5,25 @@
 Two independent GitHub Actions workflows with bounded, ephemeral runners; no persistent machine.
 
 ## Automatic request flow
-- Creating a GitHub issue whose title starts with `[CFQ]` automatically triggers **A** and **B** as two independent workflows.
-- **A** checks whether another A run is already active. If none exists, it downloads official Blender 4.5 LTS once and starts its bounded queue worker. If an A session is already active, the extra A trigger exits without creating a second worker.
+- **Start A manually** with `workflow_dispatch` and leave its session active. Opening a `[CFQ]` issue starts **B only**; it never starts A automatically.
+- **A** checks for an existing active A, downloads official Blender 4.5 LTS once, and runs the bounded queue. Duplicate manual A starts exit without creating a second worker.
 - **B** independently finds an A workflow run whose status is exactly `in_progress`. It never connects to queued, completed, cancelled, or historical A runs.
 - B writes that active A run ID into the request as `target_worker_run_id`. A processes only requests explicitly addressed to its own run ID. If multiple A startup gates overlap, the oldest active run wins, avoiding a race where all startup gates could skip.
 - If the selected A run ends before returning the result, B may rebind the request only to a different A run that is currently `in_progress`; otherwise it waits. It never accepts a result from an old run.
-- B receives the per-request `CF_RESULT` and publishes its own job artifact. A remains available for other requests until its idle timeout or maximum session length.
+- A publishes an immutable `cf-a-result-ISSUE` artifact immediately after each request (3-day retention), while the A session stays online. B downloads that exact artifact, republishes the complete task package (7-day retention), acknowledges delivery, and exits.
 
 ## Manual use
-1. Create an issue titled `[CFQ] blender_info smoke test` with JSON body such as:
+1. Start A once from Actions → `A - Blender Worker` → Run workflow. Keep the session active for the production batch.
+2. Create an issue titled `[CFQ] blender_info smoke test` with JSON body such as:
    `{"schema_version":1,"job_id":"smoke-01","operation":"blender_info","input_url":"","parameters":{}}`
-2. The issue-open event starts A and B independently. B binds to the active A run.
-3. Alternatively, use B's `workflow_dispatch` inputs while an A session is already active.
-4. For an explicitly managed long session, start A through its `workflow_dispatch` inputs.
+3. The issue-open event starts B only. B binds to the active A run.
+4. Alternatively, use B's `workflow_dispatch` inputs while an A session is already active.
+5. If no active A exists, B fails after a short 2-minute startup grace period; it never starts A automatically.
 
 ## Initial operations
 - `blender_info`: starts Blender in background mode and reports its version.
 - `inspect_glb`: downloads an HTTPS GLB URL (maximum 100 MiB) and imports it read-only. Reports mesh counts, triangles, UVs, materials, armatures, actions, boundary edges, non-manifold edges and degenerate faces.
-- `rig_step`: adds exactly one explicitly specified bone to a GLB, exports a candidate, and renders 50 multi-angle QA PNGs with render-only tapered bone proxies. B relays the candidate, report, and views into its own artifact. This is structural rigging only: no skin weights or deformation approval.
+- `rig_step`: adds exactly one explicitly specified bone to a GLB, exports a candidate, and renders 42 multi-angle QA PNGs with render-only tapered bone proxies. B relays the candidate, report, and views into its own artifact. This is structural rigging only: no skin weights or deformation approval.
 
 Inspection is diagnostic only. It does not modify the source or certify animation readiness or engine compatibility.
 
@@ -33,7 +34,7 @@ Inspection is diagnostic only. It does not modify the source or certify animatio
 - This repository is public. Do not put confidential model files or secret-bearing URLs in public issue bodies.
 - Private storage/authenticated input transfer is required before sending commercial source assets.
 - Only HTTPS inputs are accepted; download limit is 100 MiB.
-- The current result channel is JSON comments. Binary model exports need a separate artifact relay before those operations are enabled.
+- Per-request binary handoff uses immutable A artifacts published immediately after each job; B republishes the full task artifact.
 
 
 ## Verified smoke test
