@@ -7,7 +7,7 @@ on:
         description: "Worker operation"
         required: true
         type: choice
-        options: [blender_info, inspect_glb]
+        options: [blender_info, inspect_glb, rig_step]
       input_url:
         description: "HTTPS URL for input GLB (required for inspect_glb)"
         required: false
@@ -54,7 +54,7 @@ jobs:
           else
             JOB_ID="issue-$ISSUE_NUMBER"
             REQUEST="$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '.body')"
-            jq -e '.operation == "blender_info" or .operation == "inspect_glb"' <<< "$REQUEST" >/dev/null
+            jq -e '.operation == "blender_info" or .operation == "inspect_glb" or .operation == "rig_step"' <<< "$REQUEST" >/dev/null
             JOB_ID="$(jq -r --arg fallback "$JOB_ID" '.job_id // $fallback' <<< "$REQUEST")"
           fi
           deadline=$((SECONDS + 300))
@@ -113,6 +113,25 @@ jobs:
             sleep 10
           done
           echo "Timed out waiting for an active A worker result"; exit 1
+      - name: Retrieve A session render and model artifacts
+        if: steps.wait.outputs.job_status == 'completed'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_RUN: ${{ steps.submit.outputs.target_worker_run_id }}
+          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 360))
+          while (( SECONDS < deadline )); do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN" --jq '.status')"
+            [[ "$status" == "completed" ]] && break
+            sleep 10
+          done
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN" --jq '.status')" == "completed" ]]
+          mkdir -p "$RUNNER_TEMP/a-session"
+          gh run download "$TARGET_RUN" --repo "$GITHUB_REPOSITORY" --name "worker-session-$TARGET_RUN" --dir "$RUNNER_TEMP/a-session"
+          mkdir -p character-foundry-result
+          cp -a "$RUNNER_TEMP/a-session/worker-output/results/$ISSUE_NUMBER/." character-foundry-result/
       - name: Package this task result
         env:
           RESULT_PATH: ${{ steps.wait.outputs.result_path }}
