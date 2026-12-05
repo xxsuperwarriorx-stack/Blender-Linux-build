@@ -16,8 +16,10 @@ name=str(bone["name"])
 # Requests use glTF's Y-up coordinates; Blender scenes are Z-up after import.
 def gltf_to_blender(v):
     return Vector((v[0], -v[2], v[1]))
-head=gltf_to_blender(bone["head"]); tail=gltf_to_blender(bone["tail"])
-if (tail-head).length < 1e-5: raise ValueError("Bone head and tail are too close")
+head=gltf_to_blender(bone["head"]) if "head" in bone else None
+ tail=gltf_to_blender(bone["tail"]) if "tail" in bone else None
+if action == "add" and (head is None or tail is None): raise ValueError("Adding a bone requires head and tail")
+if head is not None and tail is not None and (tail-head).length < 1e-5: raise ValueError("Bone head and tail are too close")
 width=float(bone.get("width",0.012))
 if not 0.001 <= width <= 0.12: raise ValueError("Bone width outside safe range 0.001..0.12")
 parent=bone.get("parent")
@@ -60,6 +62,7 @@ for child_name in bone.get("reparent_children", []):
 eb.roll=float(bone.get("roll",0.0))
 bpy.ops.object.mode_set(mode="OBJECT")
 db=arm.data.bones[name]
+head=db.head_local.copy(); tail=db.tail_local.copy()
 if "width" in bone or action == "add":
     db.bbone_x=width; db.bbone_z=width
 if "segments" in bone or action == "add":
@@ -69,7 +72,6 @@ arm.data.display_type="BBONE"
 if verts != sum(len(o.data.vertices) for o in meshes): raise RuntimeError("Vertex count changed unexpectedly")
 # Render-only proxy geometry: Blender armature objects do not appear in offline renders.
 # Excluded from GLB export; these proxies make bone size inspectable in PNG renders.
-head=eb.head.copy(); tail=eb.tail.copy()
 width=max(float(db.bbone_x),float(db.bbone_z))
 direction=tail-head
 mid=(head+tail)*0.5
