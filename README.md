@@ -13,7 +13,7 @@ Two independent GitHub Actions workflows with bounded, ephemeral runners; no per
 - A writes each request folder to a uniquely keyed, short-lived Actions cache while the A session stays online. B restores only that request, republishes the complete task package as its own 7-day artifact, acknowledges delivery, and exits. The A session diagnostic artifact remains 3 days.
 
 ## Manual use
-1. Start A once from Actions → `A - Blender Worker` → Run workflow. Keep the session active for the production batch.
+1. Start A once from Actions → `A - Blender Worker` → Run workflow, selecting the default branch. Keep the session active for the production batch.
 2. Create an issue titled `[CFQ] blender_info smoke test` with JSON body such as:
    `{"schema_version":1,"job_id":"smoke-01","operation":"blender_info","input_url":"","parameters":{}}`
 3. The issue-open event starts B only. B binds to the active A run.
