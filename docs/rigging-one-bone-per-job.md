@@ -46,6 +46,14 @@ Reject and revise the same step if:
 No pose/deformation test is considered passed until the resulting rig has been exercised in Blender and inspected over the full viewing sphere.
 
 
+## Coordinate and render QA corrections
+
+- Incoming bone coordinates are expressed in the source GLB's glTF Y-up frame. Before creating Blender edit bones, the rig_step script converts each point to Blender's Z-up scene frame as (x, -z, y).
+- The JSON report records the converted Blender-space head/tail coordinates. The request remains in glTF Y-up coordinates.
+- Orbit cameras use an orthonormal camera basis derived from the world Z-up vector. This avoids inverted/sideways views and avoids a left-handed camera matrix.
+- QA renders temporarily apply a translucent ghost material to the mesh so the internal bone can be inspected. The original material slots are restored before GLB export; QA proxy meshes and the temporary material are not exported.
+- GLB export may split shared vertex records at per-corner attribute boundaries (for example normals); validation should therefore compare unique vertex positions and triangle connectivity, not only the raw accessor vertex count.
+
 ## Implemented worker operation: `rig_step`
 
 The queue worker now accepts `operation: "rig_step"`. Required request shape:
