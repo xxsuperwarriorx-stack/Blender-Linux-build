@@ -20,7 +20,7 @@
 3. A processes only that request and posts its result.
 4. B publishes its own artifact (candidate GLB, JSON report, per-view PNGs/contact sheet, logs as applicable) and exits.
 5. Inspect the actual rendered images from multiple angles; a successful exit code alone is not acceptance.
-6. Accept or revise that same bone. Do not queue the next bone until the current one passes visual review.
+6. Accept or revise that same bone. A revision uses `action: "adjust"` on the existing bone and changes only explicitly supplied fields; it must start from the latest candidate. Do not queue the next bone until the current one passes visual review.
 7. Use the accepted candidate as the next B request's input. Preserve the source mesh geometry and topology; do not decimate or remove polygons unless explicitly authorized.
 
 ## Rigging QA and reporting
