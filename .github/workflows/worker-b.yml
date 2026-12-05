@@ -121,15 +121,17 @@ jobs:
           ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/a-session"
           deadline=$((SECONDS + 360))
+          downloaded=0
           while (( SECONDS < deadline )); do
-            status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN" --jq '.status')"
-            [[ "$status" == "completed" ]] && break
+            if gh run download "$TARGET_RUN" --repo "$GITHUB_REPOSITORY" --name "worker-session-$TARGET_RUN" --dir "$RUNNER_TEMP/a-session" 2>/dev/null; then
+              downloaded=1
+              break
+            fi
             sleep 10
           done
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TARGET_RUN" --jq '.status')" == "completed" ]]
-          mkdir -p "$RUNNER_TEMP/a-session"
-          gh run download "$TARGET_RUN" --repo "$GITHUB_REPOSITORY" --name "worker-session-$TARGET_RUN" --dir "$RUNNER_TEMP/a-session"
+          [[ "$downloaded" == "1" ]] || { echo "A session artifact was not published in time"; exit 1; }
           mkdir -p character-foundry-result
           cp -a "$RUNNER_TEMP/a-session/worker-output/results/$ISSUE_NUMBER/." character-foundry-result/
       - name: Package this task result
