@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Add exactly one anatomical bone to a GLB, render a multi-angle QA set, and export."""
 import bpy, json, math, pathlib, sys
-from mathutils import Vector
+from mathutils import Vector, Matrix
 args=sys.argv[sys.argv.index("--")+1:]
 if len(args)!=3: raise SystemExit("Usage: -- input.glb output.glb report.json")
 src,dst,report_path=map(pathlib.Path,args)
@@ -75,13 +75,31 @@ scene.render.film_transparent=False
 if scene.world is None:
     scene.world=bpy.data.worlds.new("CF_QA_World")
 scene.world.color=(0.08,0.08,0.08)
-# neutral white preview material, without changing exported source materials
+# Ghost the mesh only for QA renders so the internal bone can be inspected.
+# Restore every original material before GLB export.
+original_materials={o.name:[slot.material for slot in o.material_slots] for o in meshes}
+qa_mesh_mat=bpy.data.materials.new("QA_Ghost_Mesh_Material")
+qa_mesh_mat.diffuse_color=(0.82,0.84,0.88,0.22)
+qa_mesh_mat.use_nodes=True
+qa_bsdf=qa_mesh_mat.node_tree.nodes.get("Principled BSDF")
+if qa_bsdf:
+    qa_bsdf.inputs["Base Color"].default_value=(0.82,0.84,0.88,1)
+    qa_bsdf.inputs["Alpha"].default_value=0.22
+    qa_bsdf.inputs["Roughness"].default_value=0.9
+qa_mesh_mat.surface_render_method="DITHERED"
 for o in meshes:
-    for slot in o.material_slots:
-        if slot.material:
-            slot.material.diffuse_color=(0.82,0.84,0.88,1)
+    o.data.materials.clear()
+    o.data.materials.append(qa_mesh_mat)
 # camera/light
-def aim(obj,point,up="Z"): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat("-Z",up).to_euler()
+def aim(obj,point):
+    forward=(Vector(point)-obj.location).normalized()
+    world_up=Vector((0,0,1))
+    if abs(forward.dot(world_up)) > 0.98:
+        world_up=Vector((0,1,0))
+    right=world_up.cross(forward).normalized()
+    up=forward.cross(right).normalized()
+    rotation=Matrix((right,up,-forward)).transposed()
+    obj.rotation_euler=rotation.to_euler()
 cam_data=bpy.data.cameras.new("CF_QA_Camera"); cam=bpy.data.objects.new("CF_QA_Camera",cam_data); scene.collection.objects.link(cam); scene.camera=cam
 light_data=bpy.data.lights.new("CF_Key","AREA"); light=bpy.data.objects.new("CF_Key",light_data); scene.collection.objects.link(light); light_data.energy=1800; light_data.shape="DISK"; light_data.size=5
 # Bounding sphere of model; Blender is Z-up.
@@ -95,13 +113,18 @@ for elev in (0,30,-30,60,-60,90,-90):
     for az in azimuths:
         er=math.radians(elev); ar=math.radians(az)
         direction=Vector((math.cos(er)*math.sin(ar), math.cos(er)*math.cos(ar), math.sin(er)))
-        cam.location=center+direction*radius; aim(cam,center,"Y" if abs(elev)==90 else "Z")
+        cam.location=center+direction*radius; aim(cam,center)
         light.location=center+Vector((radius*0.4,radius*0.5,radius*0.8)); aim(light,center)
         cam_data.lens=52
         filename=f"view_e{elev:+03d}_a{az:03d}.png"
         scene.render.filepath=str(outdir/filename)
         bpy.ops.render.render(write_still=True)
         views.append({"file":filename,"azimuth":az,"elevation":elev})
+# Restore the source materials exactly before exporting.
+for o in meshes:
+    o.data.materials.clear()
+    for material in original_materials[o.name]:
+        o.data.materials.append(material)
 # Export with armature and unchanged mesh topology
 bpy.ops.object.select_all(action="DESELECT")
 for o in meshes+[arm]: o.select_set(True)
