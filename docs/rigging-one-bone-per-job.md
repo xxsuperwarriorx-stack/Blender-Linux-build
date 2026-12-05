@@ -69,6 +69,6 @@ The queue worker now accepts `operation: "rig_step"`. Required request shape:
 }
 ```
 
-Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each request adds exactly one bone, writes `candidate.glb`, `rig_step.json`, a Blender log, and 50 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. The B workflow relays the A session result folder into its own artifact after the A session artifact is published.
+Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each request adds exactly one bone, writes `candidate.glb`, `rig_step.json`, a Blender log, and 42 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. The B workflow relays the A session result folder into its own artifact after the A session artifact is published.
 
 This operation currently adds structural bones only. It does not assign skin weights, animate, or certify deformation. Those are separate later stages and must not be reported as completed by this operation.
