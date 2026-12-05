@@ -119,16 +119,16 @@ jobs:
         if: steps.wait.outputs.job_status == 'completed'
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/a-session
+          path: worker-output/results/${{ steps.submit.outputs.issue_number }}
           key: cf-a-result-${{ steps.wait.outputs.target_worker_run_id }}-${{ steps.submit.outputs.issue_number }}
       - name: Verify and stage the per-request result
         if: steps.wait.outputs.job_status == 'completed'
         run: |
           set -euo pipefail
           [[ "${{ steps.handoff.outputs.cache-hit }}" == "true" ]] || { echo "A per-request handoff cache was not found"; exit 1; }
-          test -d "$RUNNER_TEMP/a-session"
+          test -d "worker-output/results/$ISSUE_NUMBER"
           mkdir -p character-foundry-result
-          cp -a "$RUNNER_TEMP/a-session/." character-foundry-result/
+          cp -a "worker-output/results/$ISSUE_NUMBER/." character-foundry-result/
           if [[ "${{ inputs.operation }}" == "rig_step" || "$(jq -r '.operation' "$RUNNER_TEMP/cf-result.json")" == "rig_step" ]]; then
             test -s character-foundry-result/candidate.glb
             test -s character-foundry-result/rig_step.json
