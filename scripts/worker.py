@@ -109,6 +109,8 @@ def process(issue):
  artifact_name=f"cf-a-result-{n}-{RUN_ID}"
  if status=="completed":
   try:
+   install=subprocess.run(["npm","install","--no-save","@actions/artifact@2.2.2"],cwd=ROOT,capture_output=True,text=True,timeout=300)
+   if install.returncode: raise RuntimeError(f"artifact package install failed: {(install.stderr or install.stdout)[-1500:]}")
    pub=subprocess.run(["node",str(ROOT/"scripts/publish_job_artifact.mjs"),artifact_name,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
    if pub.returncode: raise RuntimeError((pub.stderr or pub.stdout)[-2000:])
    result.update(json.loads(pub.stdout.strip().splitlines()[-1]))
