@@ -65,6 +65,7 @@ for label,point in (("HEAD",head),("TAIL",tail)):
 # Render setup
 scene=bpy.context.scene
 scene.render.engine="BLENDER_EEVEE_NEXT"
+scene.eevee.taa_render_samples=16
 scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=65
 scene.render.image_settings.file_format="PNG"
 scene.render.film_transparent=False
