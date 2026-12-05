@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,os,pathlib,shutil,subprocess,time,urllib.error,urllib.parse,urllib.request,zipfile
+import json,os,pathlib,shutil,subprocess,time,urllib.error,urllib.parse,urllib.request
 from datetime import datetime,timezone
 API="https://api.github.com"; REPO=os.environ["GITHUB_REPOSITORY"]; TOKEN=os.environ["GITHUB_TOKEN"]
 RUN_ID=int(os.environ["GITHUB_RUN_ID"]); RUN_URL=f"https://github.com/{REPO}/actions/runs/{RUN_ID}"
@@ -75,12 +75,9 @@ def execute(req,folder):
   if not isinstance(bone,dict):raise ValueError("rig_step requires parameters.bone")
   src=folder/"input.glb"; dst=folder/"candidate.glb"; report=folder/"rig_step.json"; params=folder/"bone_params.json"
   if artifact_id:
-   archive=folder/"source_artifact.zip"; download_artifact(artifact_id,archive)
-   with zipfile.ZipFile(archive) as bundle:
-    matches=[name for name in bundle.namelist() if name=="candidate.glb" or name.endswith("/candidate.glb")]
-    if len(matches)!=1:raise RuntimeError(f"Expected one candidate.glb in input artifact, found {len(matches)}")
-    with bundle.open(matches[0]) as source,src.open("wb") as target:shutil.copyfileobj(source,target)
-   archive.unlink(missing_ok=True)
+   # download_artifact extracts the Actions archive and copies candidate.glb
+   # directly to the requested path; it does not return a ZIP archive.
+   download_artifact(artifact_id,src)
   else:download(req["input_url"],src)
   params.write_text(json.dumps({"bone":bone},ensure_ascii=False))
   env=os.environ.copy(); env["CF_BONE_PARAMS"]=str(params)
