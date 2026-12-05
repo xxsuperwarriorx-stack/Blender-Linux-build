@@ -10,7 +10,7 @@ Two independent GitHub Actions workflows with bounded, ephemeral runners; no per
 - **B** independently finds an A workflow run whose status is exactly `in_progress`. It never connects to queued, completed, cancelled, or historical A runs.
 - B writes that active A run ID into the request as `target_worker_run_id`. A processes only requests explicitly addressed to its own run ID. If multiple A startup gates overlap, the oldest active run wins, avoiding a race where all startup gates could skip.
 - If the selected A run ends before returning the result, B may rebind the request only to a different A run that is currently `in_progress`; otherwise it waits. It never accepts a result from an old run.
-- A publishes an immutable `cf-a-result-ISSUE` artifact immediately after each request (3-day retention), while the A session stays online. B downloads that exact artifact, republishes the complete task package (7-day retention), acknowledges delivery, and exits.
+- A writes each request folder to a uniquely keyed, short-lived Actions cache while the A session stays online. B restores only that request, republishes the complete task package as its own 7-day artifact, acknowledges delivery, and exits. The A session diagnostic artifact remains 3 days.
 
 ## Manual use
 1. Start A once from Actions → `A - Blender Worker` → Run workflow. Keep the session active for the production batch.
@@ -34,7 +34,7 @@ Inspection is diagnostic only. It does not modify the source or certify animatio
 - This repository is public. Do not put confidential model files or secret-bearing URLs in public issue bodies.
 - Private storage/authenticated input transfer is required before sending commercial source assets.
 - Only HTTPS inputs are accepted; download limit is 100 MiB.
-- Per-request binary handoff uses immutable A artifacts published immediately after each job; B republishes the full task artifact.
+- Per-request binary handoff uses a unique Actions cache key scoped to the active A run and issue number; B republishes the full task artifact. The final A session artifact remains 3 days and each B artifact remains 7 days.
 
 
 ## Verified smoke test
