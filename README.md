@@ -1,3 +1,5 @@
+> **AGENT PRIORITY — REQUIRED BEFORE WORK:** Read [`AGENTS.md`](AGENTS.md). A is one deliberately started, long-lived Blender session; B is one short atomic request. For rigging, each B adds exactly one bone, publishes its own QA artifact, and exits. Reuse only the currently active A; inspect actual renders before approving the next bone. Never bundle a full skeleton into B or start a new A for each bone. See [the detailed one-bone-per-job protocol](docs/rigging-one-bone-per-job.md).
+
 # Blender-Linux-build — Character Foundry A/B worker
 
 Two independent GitHub Actions workflows with bounded, ephemeral runners; no persistent machine.
