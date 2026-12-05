@@ -96,8 +96,8 @@ def aim(obj,point):
     world_up=Vector((0,0,1))
     if abs(forward.dot(world_up)) > 0.98:
         world_up=Vector((0,1,0))
-    right=world_up.cross(forward).normalized()
-    up=forward.cross(right).normalized()
+    right=forward.cross(world_up).normalized()
+    up=right.cross(forward).normalized()
     rotation=Matrix((right,up,-forward)).transposed()
     obj.rotation_euler=rotation.to_euler()
 cam_data=bpy.data.cameras.new("CF_QA_Camera"); cam=bpy.data.objects.new("CF_QA_Camera",cam_data); scene.collection.objects.link(cam); scene.camera=cam
