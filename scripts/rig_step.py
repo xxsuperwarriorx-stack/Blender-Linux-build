@@ -48,6 +48,17 @@ db.bbone_segments=max(1,min(8,int(bone.get("segments",3))))
 arm.data.display_type="BBONE"
 # Keep the imported mesh unchanged; this step creates a structural bone only.
 if verts != sum(len(o.data.vertices) for o in meshes): raise RuntimeError("Vertex count changed unexpectedly")
+# Render-only proxy geometry: Blender armature objects do not appear in offline renders.
+# Excluded from GLB export; these proxies make bone size inspectable in PNG renders.
+direction=tail-head
+mid=(head+tail)*0.5
+bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=width, radius2=width*0.78, depth=direction.length, location=mid)
+proxy=bpy.context.object; proxy.name="QA_BONE_"+name
+proxy.rotation_euler=direction.to_track_quat("Z","Y").to_euler()
+proxy_mat=bpy.data.materials.new("QA_Bone_Material"); proxy_mat.diffuse_color=(0.95,0.22,0.055,1); proxy.data.materials.append(proxy_mat)
+for label,point in (("HEAD",head),("TAIL",tail)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=width*1.12, location=point)
+    marker=bpy.context.object; marker.name="QA_"+label+"_"+name; marker.data.materials.append(proxy_mat)
 # Render setup
 scene=bpy.context.scene
 scene.render.engine="BLENDER_EEVEE_NEXT"
