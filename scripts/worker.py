@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,os,pathlib,shutil,subprocess,time,urllib.error,urllib.parse,urllib.request
+import json,os,pathlib,shutil,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
 from datetime import datetime,timezone
 API="https://api.github.com"; REPO=os.environ["GITHUB_REPOSITORY"]; TOKEN=os.environ["GITHUB_TOKEN"]
 RUN_ID=int(os.environ["GITHUB_RUN_ID"]); RUN_URL=f"https://github.com/{REPO}/actions/runs/{RUN_ID}"
@@ -119,11 +119,29 @@ def process(issue):
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
  comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
  print(f"[CF] issue={n} status={status}")
+def refresh_code():
+ # Refresh repository scripts between jobs without restarting the A session or
+ # reinstalling Blender. If worker.py itself changed, exec a fresh interpreter
+ # while preserving the same Actions run, Blender binary, and output directory.
+ p=subprocess.run(["git","fetch","--quiet","origin","main"],cwd=ROOT,capture_output=True,text=True,timeout=60)
+ if p.returncode:
+  print(f"[CF] Code refresh skipped: {(p.stderr or p.stdout)[-1000:]}")
+  return
+ local=subprocess.run(["git","rev-parse","HEAD"],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
+ remote=subprocess.run(["git","rev-parse","origin/main"],cwd=ROOT,capture_output=True,text=True,check=True).stdout.strip()
+ if local==remote:return
+ print(f"[CF] Updating worker code {local[:12]} -> {remote[:12]}")
+ p=subprocess.run(["git","reset","--hard","origin/main"],cwd=ROOT,capture_output=True,text=True,timeout=60)
+ if p.returncode:raise RuntimeError(f"Could not refresh worker code: {(p.stderr or p.stdout)[-1500:]}")
+ os.execv(sys.executable,[sys.executable,str(ROOT/"scripts/worker.py")])
 def main():
  minutes=max(1,min(int(os.getenv("SESSION_MINUTES","240")),300)); idle=max(30,min(int(os.getenv("IDLE_TIMEOUT_SECONDS","180")),1800))
- end=time.monotonic()+minutes*60; last=time.monotonic(); RESULTS.mkdir(parents=True,exist_ok=True); OUT.mkdir(parents=True,exist_ok=True); ensure_labels()
+ end=time.monotonic()+minutes*60; last=time.monotonic(); last_code_check=0
+ RESULTS.mkdir(parents=True,exist_ok=True); OUT.mkdir(parents=True,exist_ok=True); ensure_labels()
  print(f"[CF] Worker online: run={RUN_ID}, max={minutes}m, idle={idle}s")
  while time.monotonic()<end:
+  if time.monotonic()-last_code_check>=20:
+   refresh_code(); last_code_check=time.monotonic()
   issues=api("GET",f"/repos/{REPO}/issues?state=open&labels=cf-queued&per_page=100&sort=created&direction=asc")
   queue=[]
   for item in issues:
@@ -132,6 +150,8 @@ def main():
    except (ValueError,TypeError): continue
    if str(request.get("target_worker_run_id",""))==str(RUN_ID): queue.append(item)
   if queue:
+   # Refresh immediately before a job so rig_step.py always comes from main.
+   refresh_code()
    for item in queue:
     if time.monotonic()>=end:break
     process(item); last=time.monotonic()
