@@ -55,7 +55,10 @@ mid=(head+tail)*0.5
 bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=width, radius2=width*0.78, depth=direction.length, location=mid)
 proxy=bpy.context.object; proxy.name="QA_BONE_"+name
 proxy.rotation_euler=direction.to_track_quat("Z","Y").to_euler()
-proxy_mat=bpy.data.materials.new("QA_Bone_Material"); proxy_mat.diffuse_color=(0.95,0.22,0.055,1); proxy.data.materials.append(proxy_mat)
+proxy_mat=bpy.data.materials.new("QA_Bone_Material"); proxy_mat.diffuse_color=(0.95,0.22,0.055,1); proxy_mat.use_nodes=True
+bsdf=proxy_mat.node_tree.nodes.get("Principled BSDF")
+if bsdf: bsdf.inputs["Base Color"].default_value=(0.95,0.12,0.025,1); bsdf.inputs["Roughness"].default_value=0.62
+proxy.data.materials.append(proxy_mat)
 for label,point in (("HEAD",head),("TAIL",tail)):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=width*1.12, location=point)
     marker=bpy.context.object; marker.name="QA_"+label+"_"+name; marker.data.materials.append(proxy_mat)
@@ -65,6 +68,8 @@ scene.render.engine="BLENDER_EEVEE_NEXT"
 scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=65
 scene.render.image_settings.file_format="PNG"
 scene.render.film_transparent=False
+if scene.world is None:
+    scene.world=bpy.data.worlds.new("CF_QA_World")
 scene.world.color=(0.08,0.08,0.08)
 # neutral white preview material, without changing exported source materials
 for o in meshes:
