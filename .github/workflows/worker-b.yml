@@ -94,6 +94,7 @@ jobs:
               printf '%s\n' "$result_json" > "$RUNNER_TEMP/cf-result.json"
               echo "result_path=$RUNNER_TEMP/cf-result.json" >> "$GITHUB_OUTPUT"
               echo "job_status=$(jq -r '.status' <<< "$result_json")" >> "$GITHUB_OUTPUT"
+              echo "artifact_name=$(jq -r '.artifact_name // empty' <<< "$result_json")" >> "$GITHUB_OUTPUT"
               echo "target_worker_run_id=$target" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -114,24 +115,22 @@ jobs:
             sleep 10
           done
           echo "Timed out waiting for an active A worker result"; exit 1
-      - name: Restore this request's A result from the handoff cache
-        id: handoff
-        if: steps.wait.outputs.job_status == 'completed'
-        uses: actions/cache/restore@v4
-        with:
-          path: worker-output/results/${{ steps.submit.outputs.issue_number }}
-          key: cf-a-result-${{ steps.wait.outputs.target_worker_run_id }}-${{ steps.submit.outputs.issue_number }}
-      - name: Verify and stage the per-request result
+      - name: Download the exact artifact published by A
         if: steps.wait.outputs.job_status == 'completed'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_RUN_ID: ${{ steps.wait.outputs.target_worker_run_id }}
+          ARTIFACT_NAME: ${{ steps.wait.outputs.artifact_name }}
           ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
         run: |
           set -euo pipefail
-          [[ "${{ steps.handoff.outputs.cache-hit }}" == "true" ]] || { echo "A per-request handoff cache was not found"; exit 1; }
-          test -d "worker-output/results/$ISSUE_NUMBER"
+          test -n "$ARTIFACT_NAME"
+          mkdir -p "worker-output/results/$ISSUE_NUMBER"
+          gh run download "$TARGET_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir "worker-output/results/$ISSUE_NUMBER"
+          test -s "worker-output/results/$ISSUE_NUMBER/candidate.glb" || test -s "worker-output/results/$ISSUE_NUMBER/input.glb"
           mkdir -p character-foundry-result
           cp -a "worker-output/results/$ISSUE_NUMBER/." character-foundry-result/
-          if [[ "${{ inputs.operation }}" == "rig_step" || "$(jq -r '.operation' "$RUNNER_TEMP/cf-result.json")" == "rig_step" ]]; then
+          if [[ "$(jq -r '.operation' "$RUNNER_TEMP/cf-result.json")" == "rig_step" ]]; then
             test -s character-foundry-result/candidate.glb
             test -s character-foundry-result/rig_step.json
             test -d character-foundry-result/views
