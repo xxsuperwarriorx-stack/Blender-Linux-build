@@ -123,6 +123,8 @@ jobs:
           key: cf-a-result-${{ steps.wait.outputs.target_worker_run_id }}-${{ steps.submit.outputs.issue_number }}
       - name: Verify and stage the per-request result
         if: steps.wait.outputs.job_status == 'completed'
+        env:
+          ISSUE_NUMBER: ${{ steps.submit.outputs.issue_number }}
         run: |
           set -euo pipefail
           [[ "${{ steps.handoff.outputs.cache-hit }}" == "true" ]] || { echo "A per-request handoff cache was not found"; exit 1; }
