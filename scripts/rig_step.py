@@ -17,7 +17,7 @@ name=str(bone["name"])
 def gltf_to_blender(v):
     return Vector((v[0], -v[2], v[1]))
 head=gltf_to_blender(bone["head"]) if "head" in bone else None
- tail=gltf_to_blender(bone["tail"]) if "tail" in bone else None
+tail=gltf_to_blender(bone["tail"]) if "tail" in bone else None
 if action == "add" and (head is None or tail is None): raise ValueError("Adding a bone requires head and tail")
 if head is not None and tail is not None and (tail-head).length < 1e-5: raise ValueError("Bone head and tail are too close")
 width=float(bone.get("width",0.012))
@@ -59,7 +59,8 @@ for child_name in bone.get("reparent_children", []):
     child=arm.data.edit_bones[child_name]
     child.parent=eb
     child.use_connect=bool(bone.get("connect_reparented_children", True))
-eb.roll=float(bone.get("roll",0.0))
+if "roll" in bone or action == "add":
+    eb.roll=float(bone.get("roll",0.0))
 bpy.ops.object.mode_set(mode="OBJECT")
 db=arm.data.bones[name]
 head=db.head_local.copy(); tail=db.tail_local.copy()
