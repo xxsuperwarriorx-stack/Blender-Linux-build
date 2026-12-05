@@ -64,6 +64,13 @@ jobs:
           filename,version=max(found,key=lambda x:tuple(map(int,x[1].split("."))))
           print(f"version={version}");print(f"filename={filename}");print(f"url={base}{filename}")
           PY
+      - name: Install headless rendering libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6
+          ldconfig -p | grep -E 'libEGL\\.so\\.1|libGL\\.so\\.1'
       - name: Download and unpack Blender once per A session
         shell: bash
         run: |
