@@ -79,14 +79,14 @@ scene.world.color=(0.08,0.08,0.08)
 # Restore every original material before GLB export.
 original_materials={o.name:[slot.material for slot in o.material_slots] for o in meshes}
 qa_mesh_mat=bpy.data.materials.new("QA_Ghost_Mesh_Material")
-qa_mesh_mat.diffuse_color=(0.82,0.84,0.88,0.22)
+qa_mesh_mat.diffuse_color=(0.82,0.84,0.88,0.32)
 qa_mesh_mat.use_nodes=True
 qa_bsdf=qa_mesh_mat.node_tree.nodes.get("Principled BSDF")
 if qa_bsdf:
     qa_bsdf.inputs["Base Color"].default_value=(0.82,0.84,0.88,1)
-    qa_bsdf.inputs["Alpha"].default_value=0.22
+    qa_bsdf.inputs["Alpha"].default_value=0.32
     qa_bsdf.inputs["Roughness"].default_value=0.9
-qa_mesh_mat.surface_render_method="DITHERED"
+qa_mesh_mat.surface_render_method="BLENDED"
 for o in meshes:
     o.data.materials.clear()
     o.data.materials.append(qa_mesh_mat)
