@@ -45,10 +45,12 @@ def download_artifact(artifact_id,path):
  # artifact redirect/SAS flow without leaking the API Authorization header.
  meta=api("GET",f"/repos/{REPO}/actions/artifacts/{int(artifact_id)}")
  run_id=int(meta["workflow_run"]["id"])
+ artifact_name=meta.get("name")
+ if not artifact_name:raise RuntimeError(f"Artifact {artifact_id} has no name")
  target=path.parent/"source-artifact"
  target.mkdir(parents=True,exist_ok=True)
  env=os.environ.copy(); env["GH_TOKEN"]=TOKEN
- command=["gh","run","download",str(run_id),"--repo",REPO,"--name",f"worker-session-{run_id}","--dir",str(target)]
+ command=["gh","run","download",str(run_id),"--repo",REPO,"--name",artifact_name,"--dir",str(target)]
  p=subprocess.run(command,cwd=ROOT,env=env,capture_output=True,text=True,timeout=180)
  if p.returncode:raise RuntimeError(f"gh run download failed ({p.returncode}): {(p.stderr or p.stdout)[-2000:]}")
  matches=list(target.rglob("candidate.glb"))
@@ -109,12 +111,13 @@ def process(issue):
  artifact_name=f"cf-a-result-{n}"
  pub=subprocess.run(["node",str(ROOT/"scripts/publish_job_artifact.mjs"),artifact_name,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
  if pub.returncode:
-  result["status"]="failed"; result["error"]=(result.get("error") or "") + f" | artifact publish failed: {(pub.stderr or pub.stdout)[-1500:]}"
+  status="failed"; result["status"]="failed"; result["error"]=(result.get("error") or "") + f" | artifact publish failed: {(pub.stderr or pub.stdout)[-1500:]}"
   (folder/"error.txt").write_text(result["error"])
   (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
  else:
   try: result["artifact_id"]=json.loads(pub.stdout.strip().splitlines()[-1])["id"]
   except Exception: result["artifact_name"]=artifact_name
+ (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
  comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
  print(f"[CF] issue={n} status={status}")
 def main():
