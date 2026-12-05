@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Add exactly one anatomical bone to a GLB, render a multi-angle QA set, and export."""
+import bpy, json, math, pathlib, sys
+from mathutils import Vector
+args=sys.argv[sys.argv.index("--")+1:]
+if len(args)!=3: raise SystemExit("Usage: -- input.glb output.glb report.json")
+src,dst,report_path=map(pathlib.Path,args)
+p=json.loads(pathlib.Path(sys.argv[sys.argv.index("--")+1] if False else args[0]).read_text()) if False else None
+# Parameters are supplied as a JSON file via CF_BONE_PARAMS.
+params=json.loads(pathlib.Path(__import__("os").environ["CF_BONE_PARAMS"]).read_text())
+bone=params["bone"]
+name=str(bone["name"])
+head=Vector(bone["head"]); tail=Vector(bone["tail"])
+if (tail-head).length < 1e-5: raise ValueError("Bone head and tail are too close")
+width=float(bone.get("width",0.012))
+if not 0.001 <= width <= 0.12: raise ValueError("Bone width outside safe range 0.001..0.12")
+parent=bone.get("parent")
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=str(src))
+meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+if not meshes: raise RuntimeError("No mesh imported")
+verts=sum(len(o.data.vertices) for o in meshes)
+tris=sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes)
+arms=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+if len(arms)>1: raise RuntimeError("Expected at most one armature")
+if arms: arm=arms[0]
+else:
+    data=bpy.data.armatures.new("CharacterFoundry_Rig")
+    arm=bpy.data.objects.new("CharacterFoundry_Rig",data)
+    bpy.context.collection.objects.link(arm)
+    arm.show_in_front=True
+    arm.data.display_type="BBONE"
+if name in arm.data.bones: raise RuntimeError("Bone already exists: "+name)
+bpy.context.view_layer.objects.active=arm
+arm.select_set(True)
+bpy.ops.object.mode_set(mode="EDIT")
+eb=arm.data.edit_bones.new(name)
+eb.head=head; eb.tail=tail
+if parent:
+    if parent not in arm.data.edit_bones: raise RuntimeError("Parent bone not found: "+parent)
+    eb.parent=arm.data.edit_bones[parent]
+    eb.use_connect=bool(bone.get("use_connect",False))
+eb.roll=float(bone.get("roll",0.0))
+bpy.ops.object.mode_set(mode="OBJECT")
+db=arm.data.bones[name]
+db.bbone_x=width; db.bbone_z=width
+db.bbone_segments=max(1,min(8,int(bone.get("segments",3))))
+arm.data.display_type="BBONE"
+# Keep the imported mesh unchanged; this step creates a structural bone only.
+if verts != sum(len(o.data.vertices) for o in meshes): raise RuntimeError("Vertex count changed unexpectedly")
+# Render setup
+scene=bpy.context.scene
+scene.render.engine="BLENDER_EEVEE_NEXT"
+scene.render.resolution_x=900; scene.render.resolution_y=900; scene.render.resolution_percentage=65
+scene.render.image_settings.file_format="PNG"
+scene.render.film_transparent=False
+scene.world.color=(0.08,0.08,0.08)
+# neutral white preview material, without changing exported source materials
+for o in meshes:
+    for slot in o.material_slots:
+        if slot.material:
+            slot.material.diffuse_color=(0.82,0.84,0.88,1)
+# camera/light
+def aim(obj,point): obj.rotation_euler=(Vector(point)-obj.location).to_track_quat("-Z","Y").to_euler()
+cam_data=bpy.data.cameras.new("CF_QA_Camera"); cam=bpy.data.objects.new("CF_QA_Camera",cam_data); scene.collection.objects.link(cam); scene.camera=cam
+light_data=bpy.data.lights.new("CF_Key","AREA"); light=bpy.data.objects.new("CF_Key",light_data); scene.collection.objects.link(light); light_data.energy=1800; light_data.shape="DISK"; light_data.size=5
+# Bounding sphere of model; Y is vertical.
+world_pts=[o.matrix_world @ Vector(corner) for o in meshes for corner in o.bound_box]
+center=sum(world_pts,Vector())/len(world_pts)
+radius=max((v-center).length for v in world_pts)*2.6
+outdir=dst.parent/"views"; outdir.mkdir(parents=True,exist_ok=True)
+views=[]
+for elev in (0,30,-30,60,-60,90,-90):
+    azimuths=(0,) if abs(elev)==90 else range(0,360,45)
+    for az in azimuths:
+        er=math.radians(elev); ar=math.radians(az)
+        direction=Vector((math.cos(er)*math.sin(ar), math.sin(er), math.cos(er)*math.cos(ar)))
+        cam.location=center+direction*radius; aim(cam,center)
+        light.location=center+Vector((radius*0.4,radius*0.8,radius*0.5)); aim(light,center)
+        cam_data.lens=52
+        filename=f"view_e{elev:+03d}_a{az:03d}.png"
+        scene.render.filepath=str(outdir/filename)
+        bpy.ops.render.render(write_still=True)
+        views.append({"file":filename,"azimuth":az,"elevation":elev})
+# Export with armature and unchanged mesh topology
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes+[arm]: o.select_set(True)
+bpy.context.view_layer.objects.active=arm
+bpy.ops.export_scene.gltf(filepath=str(dst),export_format="GLB",use_selection=True)
+report={"schema_version":1,"bone_added":name,"head":list(head),"tail":list(tail),"parent":parent,"roll":db.roll,"display_width":width,"bbone_segments":db.bbone_segments,"vertices_before":verts,"vertices_after":sum(len(o.data.vertices) for o in meshes),"triangles_before":tris,"triangles_after":sum(sum(max(0,len(poly.vertices)-2) for poly in o.data.polygons) for o in meshes),"armature_bones":[b.name for b in arm.data.bones],"views":views,"candidate_glb":dst.name,"status":"candidate_requires_visual_review"}
+pathlib.Path(report_path).write_text(json.dumps(report,indent=2))
+print("CF_RIG_STEP="+json.dumps({"bone":name,"views":len(views),"vertices":report["vertices_after"],"triangles":report["triangles_after"]}))
