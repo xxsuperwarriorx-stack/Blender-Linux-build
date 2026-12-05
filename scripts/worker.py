@@ -55,7 +55,7 @@ def execute(req,folder):
   download(req["input_url"],src); params.write_text(json.dumps({"bone":bone},ensure_ascii=False))
   env=os.environ.copy(); env["CF_BONE_PARAMS"]=str(params)
   p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/rig_step.py"),"--",str(src),str(dst),str(report)],cwd=ROOT,env=env,capture_output=True,text=True,timeout=1800)
-  (folder/"blender.log").write_text(p.stdout+"\\n--- STDERR ---\\n"+p.stderr)
+  (folder/"blender.log").write_text(p.stdout+"\n--- STDERR ---\n"+p.stderr)
   if p.returncode or not dst.exists() or not report.exists():raise RuntimeError(f"Rig step exit {p.returncode}")
   return json.loads(report.read_text())
  if op=="inspect_glb":
