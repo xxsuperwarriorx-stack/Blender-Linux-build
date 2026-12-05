@@ -11,7 +11,7 @@
 
 ## Required workflow
 
-A rig is built incrementally. A B request may add exactly one bone (or one explicitly named segment) to the current working armature. It must not silently create the rest of the skeleton.
+A rig is built incrementally. A B request may add exactly one bone (or one explicitly named segment) to the current working armature, or adjust one already existing bone in place. It must not silently create the rest of the skeleton.
 
 For every step:
 1. Load the latest working GLB and verify its mesh signature (85,940 vertices / 172,304 triangles for Shadow Star Girl v2).
@@ -91,6 +91,29 @@ The queue worker now accepts `operation: "rig_step"`. Required request shape:
 }
 ```
 
-Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each request adds exactly one bone, writes `candidate.glb`, `rig_step.json`, a Blender log, and 42 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. A writes each per-request result folder to a unique Actions cache key immediately after processing the issue, without ending the session. B restores that exact cache key, packages it as its own 7-day artifact, acknowledges delivery, and exits. This avoids the 10-artifact-per-job limit while preserving the final A session archive at 3 days.
+Coordinates are armature/model coordinates with Y up. The example coordinates are illustrative only and must not be used as Shadow Star Girl landmarks without measurement. Each `action: "add"` request adds exactly one bone. `action: "adjust"` edits only the named existing bone; `head`, `tail`, `parent`, `roll`, `width`, and `segments` are optional in an adjustment, and omitted properties remain unchanged. Both actions write `candidate.glb`, `rig_step.json`, a Blender log, and 42 multi-angle PNGs (8 azimuths at 0°, ±30°, ±60°, plus zenith and nadir). Render-only tapered bone proxies make width visible; those proxies are excluded from the exported GLB. A writes each per-request result folder to a unique Actions cache key immediately after processing the issue, without ending the session. B restores that exact cache key, packages it as its own 7-day artifact, acknowledges delivery, and exits. This avoids the 10-artifact-per-job limit while preserving the final A session archive at 3 days.
 
 This operation currently adds structural bones only. It does not assign skin weights, animate, or certify deformation. Those are separate later stages and must not be reported as completed by this operation.
+
+
+### In-place correction request example
+
+Use the same `operation: "rig_step"` and provide the latest accepted candidate as input. This changes only the neck tail coordinate; the neck head, parent, roll, width, segments, other bones, and mesh remain unchanged:
+
+```json
+{
+  "schema_version": 1,
+  "job_id": "shadow-neck-adjust-001",
+  "operation": "rig_step",
+  "input_artifact_id": 15947239675,
+  "parameters": {
+    "bone": {
+      "action": "adjust",
+      "name": "neck",
+      "tail": [0.0, 0.66, 0.01]
+    }
+  }
+}
+```
+
+An adjustment is still one atomic B job. It must be visually reviewed before another bone is added. The input artifact ID above is an example from the current review and must be replaced by the latest accepted B artifact when submitting a real correction.
