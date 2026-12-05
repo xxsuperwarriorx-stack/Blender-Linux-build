@@ -47,6 +47,17 @@ def execute(req,folder):
   marker=next((s for s in p.stdout.splitlines() if s.startswith("CF_INFO=")),None)
   if not marker:raise RuntimeError("Blender probe marker missing")
   return json.loads(marker.split("=",1)[1])
+ if op=="rig_step":
+  if not req.get("input_url"):raise ValueError("rig_step requires input_url")
+  bone=req.get("parameters",{}).get("bone")
+  if not isinstance(bone,dict):raise ValueError("rig_step requires parameters.bone")
+  src=folder/"input.glb"; dst=folder/"candidate.glb"; report=folder/"rig_step.json"; params=folder/"bone_params.json"
+  download(req["input_url"],src); params.write_text(json.dumps({"bone":bone},ensure_ascii=False))
+  env=os.environ.copy(); env["CF_BONE_PARAMS"]=str(params)
+  p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/rig_step.py"),"--",str(src),str(dst),str(report)],cwd=ROOT,env=env,capture_output=True,text=True,timeout=1800)
+  (folder/"blender.log").write_text(p.stdout+"\\n--- STDERR ---\\n"+p.stderr)
+  if p.returncode or not dst.exists() or not report.exists():raise RuntimeError(f"Rig step exit {p.returncode}")
+  return json.loads(report.read_text())
  if op=="inspect_glb":
   if not req.get("input_url"):raise ValueError("inspect_glb requires input_url")
   src,report=folder/"input.glb",folder/"glb_inspection.json"; download(req["input_url"],src)
