@@ -59,11 +59,11 @@ add("spine",spine0,spine1,"pelvis")
 add("chest",chest0,chest1,"spine",True)
 add("neck",neck0,neck1,"chest",True)
 add("head",head0,head1,"neck",True)
-for side,sign in (("L",1.0),("R",-1.0)):
+for side,sign in (("L",-1.0),("R",1.0)):
     hip=P(sign*0.145,0.535)
     knee=P(sign*0.145,0.285)
     ankle=P(sign*0.145,0.075)
-    toe=P(sign*0.145,0.025,0.30)
+    toe=P(sign*0.145,0.025,-0.30)
     add("thigh."+side,hip,knee,"pelvis")
     add("shin."+side,knee,ankle,"thigh."+side,True)
     add("foot."+side,ankle,toe,"shin."+side,True)
