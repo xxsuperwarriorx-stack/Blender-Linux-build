@@ -74,7 +74,7 @@ jobs:
                   if not meshes: raise RuntimeError("No character mesh imported")
                   for rig in rigs:
                       rig.show_in_front=True
-                      rig.data.display_type="OCTAHEDRAL"
+                      rig.data.display_type="STICK"
                   bpy.ops.object.select_all(action="DESELECT")
                   for obj in meshes+rigs: obj.select_set(True)
                   bpy.context.view_layer.objects.active=rigs[0] if rigs else meshes[0]
@@ -133,6 +133,7 @@ jobs:
             test -s gui-proof/model-inspection.txt
             grep -q '^mesh_objects=[1-9]' gui-proof/model-inspection.txt
             grep -q '^armature_bones=20$' gui-proof/model-inspection.txt || { echo "Wrong candidate: expected the 20-bone result #48 rig"; cat gui-proof/model-inspection.txt; exit 1; }
+            eval "$(xdotool getwindowgeometry --shell "$WIN")"
             CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
             xdotool mousemove --sync "$CX" "$CY"
             xdotool click --clearmodifiers 1
