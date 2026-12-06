@@ -68,6 +68,15 @@ def execute(req,folder):
   marker=next((s for s in p.stdout.splitlines() if s.startswith("CF_INFO=")),None)
   if not marker:raise RuntimeError("Blender probe marker missing")
   return json.loads(marker.split("=",1)[1])
+ if op=="rig_layout_rebuild":
+  if not req.get("input_url") and not req.get("input_artifact_id"):raise ValueError("rig_layout_rebuild requires input_url or input_artifact_id")
+  src=folder/"input.glb"; dst=folder/"candidate.glb"; report=folder/"rig_layout.json"
+  if req.get("input_artifact_id"):download_artifact(req["input_artifact_id"],src)
+  else:download(req["input_url"],src)
+  p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/rig_layout.py"),"--",str(src),str(dst),str(report)],cwd=ROOT,capture_output=True,text=True,timeout=1800)
+  (folder/"blender.log").write_text(p.stdout+"\\n--- STDERR ---\\n"+p.stderr)
+  if p.returncode or not dst.exists() or not report.exists():raise RuntimeError(f"Rig layout rebuild exit {p.returncode}")
+  return json.loads(report.read_text())
  if op=="rig_step":
   artifact_id=req.get("input_artifact_id")
   if not req.get("input_url") and not artifact_id:raise ValueError("rig_step requires input_url or input_artifact_id")
