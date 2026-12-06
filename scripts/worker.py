@@ -72,7 +72,19 @@ def execute(req,folder):
   if not req.get("input_url") and not req.get("input_artifact_id"):raise ValueError("rig_layout_rebuild requires input_url or input_artifact_id")
   src=folder/"input.glb"; dst=folder/"candidate.glb"; report=folder/"rig_layout.json"
   if req.get("input_artifact_id"):download_artifact(req["input_artifact_id"],src)
-  else:download(req["input_url"],src)
+  else:
+   downloaded=folder/"input-download"
+   download(req["input_url"],downloaded)
+   # Release assets are per-request ZIPs containing candidate.glb; accept
+   # either a direct GLB URL or the exact result.zip URL.
+   if downloaded.read_bytes()[:4] == b"PK\\x03\\x04":
+    import zipfile
+    with zipfile.ZipFile(downloaded) as archive:
+     matches=[n for n in archive.namelist() if n.endswith("candidate.glb")]
+     if len(matches)!=1:raise RuntimeError(f"Expected one candidate.glb in input release ZIP, found {len(matches)}")
+     src.write_bytes(archive.read(matches[0]))
+   else:
+    shutil.copyfile(downloaded,src)
   p=subprocess.run([BLENDER,"--background","--factory-startup","--python",str(ROOT/"scripts/rig_layout.py"),"--",str(src),str(dst),str(report)],cwd=ROOT,capture_output=True,text=True,timeout=1800)
   (folder/"blender.log").write_text(p.stdout+"\\n--- STDERR ---\\n"+p.stderr)
   if p.returncode or not dst.exists() or not report.exists():raise RuntimeError(f"Rig layout rebuild exit {p.returncode}")
