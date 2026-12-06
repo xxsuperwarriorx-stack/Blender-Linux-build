@@ -26,7 +26,7 @@ jobs:
           mkdir -p model-input gui-proof
           INPUT_URL="$(python3 -c 'import json,os; d=json.load(open(os.environ["GITHUB_EVENT_PATH"])); print(d.get("issue",{}).get("body",""))' | python3 -c 'import sys,re; s=sys.stdin.read(); m=re.search(r"https://github\.com/[^\s)]+/releases/download/([^/]+)/result\.zip",s); print(m.group(1) if m else "")')"
           test -n "$INPUT_URL" || { echo "Issue body did not contain the exact result.zip release URL"; exit 1; }
-          gh release download "$INPUT_URL" --repo "${GITHUB_REPOSITORY}" --pattern result.zip --dir model-input
+          curl --fail --location --retry 3 "$INPUT_URL" -o model-input/result.zip
           mkdir -p model-input/unpacked
           unzip -o model-input/result.zip -d model-input/unpacked >/dev/null
           MODEL="$(find model-input/unpacked -type f -name candidate.glb -print -quit)"
@@ -132,7 +132,70 @@ jobs:
             done
             test -s gui-proof/model-inspection.txt
             grep -q '^mesh_objects=[1-9]' gui-proof/model-inspection.txt
-            grep -q '^armature_bones=20
+            grep -q '^armature_bones=20            eval "$(xdotool getwindowgeometry --shell "$WIN")"
+            CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
+            xdotool mousemove --sync "$CX" "$CY"
+            xdotool click --clearmodifiers 1
+            sleep 3
+            xdotool key Home
+            sleep 2
+            xdotool key KP_1; sleep 2; scrot -o gui-proof/01-front.png
+            xdotool key KP_3; sleep 2; scrot -o gui-proof/02-right-profile.png
+            xdotool key ctrl+KP_1; sleep 2; scrot -o gui-proof/03-back.png
+            xdotool key ctrl+KP_3; sleep 2; scrot -o gui-proof/04-left-profile.png
+            xdotool key KP_7; sleep 2; scrot -o gui-proof/05-top.png
+            xdotool key ctrl+KP_7; sleep 2; scrot -o gui-proof/06-bottom.png
+            xdotool key KP_1; sleep 2
+            xdotool mousedown 2; xdotool mousemove_relative --sync 220 -110; xdotool mouseup 2; sleep 2; scrot -o gui-proof/07-high-diagonal.png
+            xdotool mousedown 2; xdotool mousemove_relative --sync -- -440 220; xdotool mouseup 2; sleep 2; scrot -o gui-proof/08-low-diagonal.png
+            # Mouse-driven selection test: click in the viewport, then record pointer coordinates.
+            xdotool mousemove --sync "$CX" "$CY"; xdotool click 1; sleep 2
+            printf "window=%s\nmouse_x=%s\nmouse_y=%s\n" "$WIN" "$CX" "$CY" > gui-proof/mouse-event.txt
+            xdotool getmouselocation --shell >> gui-proof/mouse-event.txt
+            test -s gui-proof/01-front.png
+            kill "$PID"; wait "$PID" || true
+          ' _ "$BIN"
+      - name: Upload actual model GUI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cf-shadow-star-girl-gui-inspection-${{ github.run_id }}
+          path: gui-proof/
+          if-no-files-found: warn
+          retention-days: 14
+ gui-proof/model-inspection.txt || { echo "Wrong candidate: expected the 20-bone result #48 rig"; cat gui-proof/model-inspection.txt; exit 1; }
+            eval "$(xdotool getwindowgeometry --shell "$WIN")"
+            CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
+            xdotool mousemove --sync "$CX" "$CY"
+            xdotool click --clearmodifiers 1
+            sleep 3
+            xdotool key Home
+            sleep 2
+            xdotool key KP_1; sleep 2; scrot -o gui-proof/01-front.png
+            xdotool key KP_3; sleep 2; scrot -o gui-proof/02-right-profile.png
+            xdotool key ctrl+KP_1; sleep 2; scrot -o gui-proof/03-back.png
+            xdotool key ctrl+KP_3; sleep 2; scrot -o gui-proof/04-left-profile.png
+            xdotool key KP_7; sleep 2; scrot -o gui-proof/05-top.png
+            xdotool key ctrl+KP_7; sleep 2; scrot -o gui-proof/06-bottom.png
+            xdotool key KP_1; sleep 2
+            xdotool mousedown 2; xdotool mousemove_relative --sync 220 -110; xdotool mouseup 2; sleep 2; scrot -o gui-proof/07-high-diagonal.png
+            xdotool mousedown 2; xdotool mousemove_relative --sync -440 220; xdotool mouseup 2; sleep 2; scrot -o gui-proof/08-low-diagonal.png
+            # Mouse-driven selection test: click in the viewport, then record pointer coordinates.
+            xdotool mousemove --sync "$CX" "$CY"; xdotool click 1; sleep 2
+            printf "window=%s\nmouse_x=%s\nmouse_y=%s\n" "$WIN" "$CX" "$CY" > gui-proof/mouse-event.txt
+            xdotool getmouselocation --shell >> gui-proof/mouse-event.txt
+            test -s gui-proof/01-front.png
+            kill "$PID"; wait "$PID" || true
+          ' _ "$BIN"
+      - name: Upload actual model GUI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cf-shadow-star-girl-gui-inspection-${{ github.run_id }}
+          path: gui-proof/
+          if-no-files-found: warn
+          retention-days: 14
+ gui-proof/model-inspection.txt || { echo "Wrong candidate: expected the 20-bone result #48 rig"; cat gui-proof/model-inspection.txt; exit 1; }
             eval "$(xdotool getwindowgeometry --shell "$WIN")"
             CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
             xdotool mousemove --sync "$CX" "$CY"
