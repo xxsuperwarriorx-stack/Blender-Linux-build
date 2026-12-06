@@ -24,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p model-input gui-proof
-          INPUT_URL="$(python3 -c 'import json,os; d=json.load(open(os.environ["GITHUB_EVENT_PATH"])); print(d.get("issue",{}).get("body",""))' | python3 -c 'import sys,re; s=sys.stdin.read(); m=re.search(r"https://github\\.com/[^\\s)]+/releases/download/([^/]+)/result\\.zip",s); print(m.group(1) if m else "")')"
+          INPUT_URL="$(python3 -c 'import json,os; d=json.load(open(os.environ["GITHUB_EVENT_PATH"])); print(d.get("issue",{}).get("body",""))' | python3 -c 'import sys,re; s=sys.stdin.read(); m=re.search(r"https://github\.com/[^\s)]+/releases/download/([^/]+)/result\.zip",s); print(m.group(1) if m else "")')"
           test -n "$INPUT_URL" || { echo "Issue body did not contain the exact result.zip release URL"; exit 1; }
           gh release download "$INPUT_URL" --repo "${GITHUB_REPOSITORY}" --pattern result.zip --dir model-input
           mkdir -p model-input/unpacked
