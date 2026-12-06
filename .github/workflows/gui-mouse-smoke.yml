@@ -57,7 +57,7 @@ jobs:
           test -n "$BIN"
           cat > gui-proof/load_character.py <<'PY'
           import bpy, math, pathlib
-from mathutils import Vector
+          from mathutils import Vector
           from mathutils import Quaternion
           model = pathlib.Path("model-input/Shadow_Star_Girl_candidate.glb").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -142,7 +142,7 @@ from mathutils import Vector
             xdotool mousemove --sync "$CX" "$CY"; xdotool click 1; sleep 2
             printf "window=%s\nmouse_x=%s\nmouse_y=%s\n" "$WIN" "$CX" "$CY" > gui-proof/mouse-event.txt
             xdotool getmouselocation --shell >> gui-proof/mouse-event.txt
-            test -s gui-proof/01-front-home.png
+            test -s gui-proof/01-front.png
             kill "$PID"; wait "$PID" || true
           ' _ "$BIN"
       - name: Upload actual model GUI evidence
