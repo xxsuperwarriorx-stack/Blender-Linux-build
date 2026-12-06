@@ -1,23 +1,35 @@
-name: A - Blender GUI Mouse Smoke Test
-run-name: CF GUI mouse test #${{ github.run_id }}
+name: A - Blender GUI Mouse Model Inspection
+run-name: CF GUI model inspection #${{ github.run_id }}
 on:
   workflow_dispatch:
   issues:
     types: [opened]
 permissions:
   contents: read
-  actions: write
+  actions: read
 jobs:
-  gui-mouse-smoke:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[A-GUI-START]'))
+  gui-model-inspection:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[A-GUI-INSPECT]'))
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender GUI and virtual display dependencies
+      - name: Install GUI dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xdotool scrot libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libgl1 libegl1
+      - name: Download the exact candidate from B artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p model-input gui-proof
+          gh run download 47609878689 --repo "${GITHUB_REPOSITORY}" --name "character-foundry-result-shadow-star-girl-shin-l-v1" --dir model-input
+          MODEL="$(find model-input -type f -name candidate.glb -print -quit)"
+          test -n "$MODEL"
+          cp "$MODEL" model-input/Shadow_Star_Girl_candidate.glb
+          sha256sum model-input/Shadow_Star_Girl_candidate.glb | tee gui-proof/model-sha256.txt
+          ls -lh model-input/Shadow_Star_Girl_candidate.glb | tee gui-proof/model-size.txt
       - name: Download official Blender 4.5 LTS
         id: blender
         shell: bash
@@ -27,54 +39,100 @@ jobs:
           base="https://download.blender.org/release/Blender4.5/"
           html=urllib.request.urlopen(urllib.request.Request(base,headers={"User-Agent":"CharacterFoundry/1.0"}),timeout=30).read().decode()
           found=re.findall(r'href="(blender-(4\.5\.\d+)-linux-x64\.tar\.xz)"',html)
-          if not found: raise SystemExit("No official Blender 4.5 LTS archive found")
+          if not found: raise SystemExit("No official Blender 4.5 archive found")
           filename,version=max(found,key=lambda x:tuple(map(int,x[1].split("."))))
           print(f"version={version}"); print(f"filename={filename}"); print(f"url={base}{filename}")
           PY
-      - name: Launch actual Blender GUI and send a mouse click
+      - name: Launch Blender GUI, import character, inspect from multiple angles and use mouse
         env:
           BLENDER_URL: ${{ steps.blender.outputs.url }}
           BLENDER_FILE: ${{ steps.blender.outputs.filename }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p gui-proof
           curl --fail --location --retry 3 "$BLENDER_URL" -o "$RUNNER_TEMP/blender.tar.xz"
           mkdir -p "$RUNNER_TEMP/blender"
           tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender"
           BIN="$(find "$RUNNER_TEMP/blender" -type f -path '*/blender' -perm -u+x | head -n 1)"
           test -n "$BIN"
-          echo "Blender binary: $BIN" | tee gui-proof/mouse-test.txt
+          cat > gui-proof/load_character.py <<'PY'
+          import bpy, math, pathlib
+          from mathutils import Quaternion
+          model = pathlib.Path("model-input/Shadow_Star_Girl_candidate.glb").resolve()
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          bpy.ops.import_scene.gltf(filepath=str(model))
+          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+          rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+          if not meshes: raise RuntimeError("No character mesh imported")
+          for rig in rigs:
+              rig.show_in_front=True
+              rig.data.display_type="OCTAHEDRAL"
+              rig.show_names=True
+          bpy.ops.object.select_all(action="DESELECT")
+          for obj in meshes+rigs: obj.select_set(True)
+          if rigs: bpy.context.view_layer.objects.active=rigs[0]
+          else: bpy.context.view_layer.objects.active=meshes[0]
+          # Set every 3D viewport to a useful front orthographic view; Home key below frames all.
+          for screen in bpy.data.screens:
+              for area in screen.areas:
+                  if area.type=="VIEW_3D":
+                      space=area.spaces.active
+                      space.region_3d.view_perspective="ORTHO"
+                      space.shading.type="SOLID"
+                      space.shading.light="STUDIO"
+                      space.overlay.show_floor=False
+                      space.overlay.show_axis_x=False
+                      space.overlay.show_axis_y=False
+          with open("gui-proof/model-inspection.txt","w") as f:
+              f.write("model="+str(model)+"\n")
+              f.write("mesh_objects="+str(len(meshes))+"\n")
+              f.write("armatures="+str(len(rigs))+"\n")
+              f.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\n")
+              f.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\n")
+              for rig in rigs:
+                  for b in rig.data.bones:
+                      f.write("bone="+b.name+" head="+str(tuple(round(v,5) for v in b.head_local))+" tail="+str(tuple(round(v,5) for v in b.tail_local))+" parent="+str(b.parent.name if b.parent else None)+"\n")
+          PY
           xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
             set -euo pipefail
-            "$1" --factory-startup > gui-proof/blender-gui.log 2>&1 &
-            BLENDER_PID=$!
-            cleanup(){ kill "$BLENDER_PID" 2>/dev/null || true; }
+            "$1" --python gui-proof/load_character.py > gui-proof/blender-gui.log 2>&1 &
+            PID=$!
+            cleanup(){ kill "$PID" 2>/dev/null || true; }
             trap cleanup EXIT
-            for i in $(seq 1 60); do
+            WIN=""
+            for i in $(seq 1 90); do
               WIN="$(xdotool search --onlyvisible --class blender 2>/dev/null | head -n 1 || true)"
-              if [[ -n "$WIN" ]]; then break; fi
+              if [[ -n "$WIN" ]] && grep -q "armature_bones=" gui-proof/model-inspection.txt 2>/dev/null; then break; fi
               sleep 2
             done
-            test -n "${WIN:-}"
-            # Xvfb has no window manager, so activation is unavailable; send input directly to the located Blender window.
+            test -n "$WIN"
             eval "$(xdotool getwindowgeometry --shell "$WIN")"
-            X=$((X + WIDTH / 2)); Y=$((Y + HEIGHT / 2))
-            xdotool mousemove --sync "$X" "$Y"
+            CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
+            xdotool mousemove --sync "$CX" "$CY"
             xdotool click --clearmodifiers 1
             sleep 3
-            scrot -o gui-proof/blender-after-mouse-click.png
-            printf "window=%s\nmouse_x=%s\nmouse_y=%s\n" "$WIN" "$X" "$Y" > gui-proof/mouse-event.txt
+            xdotool key Home
+            sleep 3
+            scrot -o gui-proof/01-front-home.png
+            xdotool key KP_3; sleep 2; scrot -o gui-proof/02-right-profile.png
+            xdotool key ctrl+KP_1; sleep 2; scrot -o gui-proof/03-back.png
+            xdotool key ctrl+KP_3; sleep 2; scrot -o gui-proof/04-left-profile.png
+            xdotool key KP_7; sleep 2; scrot -o gui-proof/05-top.png
+            xdotool key ctrl+KP_7; sleep 2; scrot -o gui-proof/06-bottom.png
+            xdotool key KP_1; sleep 2; xdotool key KP_8; sleep 2; scrot -o gui-proof/07-high-diagonal.png
+            xdotool key KP_2; sleep 2; scrot -o gui-proof/08-low-diagonal.png
+            # Mouse-driven selection test: click in the viewport, then record pointer coordinates.
+            xdotool mousemove --sync "$CX" "$CY"; xdotool click 1; sleep 2
+            printf "window=%s\nmouse_x=%s\nmouse_y=%s\n" "$WIN" "$CX" "$CY" > gui-proof/mouse-event.txt
             xdotool getmouselocation --shell >> gui-proof/mouse-event.txt
-            test -s gui-proof/blender-after-mouse-click.png
-            kill "$BLENDER_PID"
-            wait "$BLENDER_PID" || true
+            test -s gui-proof/01-front-home.png
+            kill "$PID"; wait "$PID" || true
           ' _ "$BIN"
-      - name: Upload GUI proof
+      - name: Upload actual model GUI evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cf-blender-gui-mouse-proof-${{ github.run_id }}
+          name: cf-shadow-star-girl-gui-inspection-${{ github.run_id }}
           path: gui-proof/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
