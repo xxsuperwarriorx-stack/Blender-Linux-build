@@ -2,11 +2,14 @@ name: A - Blender GUI Mouse Smoke Test
 run-name: CF GUI mouse test #${{ github.run_id }}
 on:
   workflow_dispatch:
+  issues:
+    types: [opened]
 permissions:
   contents: read
   actions: write
 jobs:
   gui-mouse-smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && startsWith(github.event.issue.title, '[A-GUI-START]'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
