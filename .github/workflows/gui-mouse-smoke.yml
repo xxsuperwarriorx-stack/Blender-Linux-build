@@ -84,14 +84,14 @@ jobs:
                               space.overlay.show_axis_x=False
                               space.overlay.show_axis_y=False
                   with open("gui-proof/model-inspection.txt","w") as report:
-                      report.write("model="+str(model)+"\\n")
-                      report.write("mesh_objects="+str(len(meshes))+"\\n")
-                      report.write("armatures="+str(len(rigs))+"\\n")
-                      report.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\\n")
-                      report.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\\n")
+                      report.write("model="+str(model)+"\n")
+                      report.write("mesh_objects="+str(len(meshes))+"\n")
+                      report.write("armatures="+str(len(rigs))+"\n")
+                      report.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\n")
+                      report.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\n")
                       for rig in rigs:
                           for bone in rig.data.bones:
-                              report.write("bone="+bone.name+" head="+str(tuple(round(v,5) for v in bone.head_local))+" tail="+str(tuple(round(v,5) for v in bone.tail_local))+" parent="+str(bone.parent.name if bone.parent else None)+"\\n")
+                              report.write("bone="+bone.name+" head="+str(tuple(round(v,5) for v in bone.head_local))+" tail="+str(tuple(round(v,5) for v in bone.tail_local))+" parent="+str(bone.parent.name if bone.parent else None)+"\n")
               except Exception:
                   import traceback
                   pathlib.Path("gui-proof/import-error.txt").write_text(traceback.format_exc())
