@@ -16,8 +16,8 @@ on:
         default: "1800"
         type: string
 permissions:
-  actions: write
-  contents: read
+  actions: read
+  contents: write
   issues: write
 jobs:
   gate:
