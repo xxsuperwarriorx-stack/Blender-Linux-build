@@ -92,9 +92,15 @@ jobs:
                       report.write("armatures="+str(len(rigs))+"\n")
                       report.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\n")
                       report.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\n")
+                      for obj in meshes:
+                          corners=[obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+                          report.write("mesh="+obj.name+" world_bounds_min="+str(tuple(round(min(v[i] for v in corners),5) for i in range(3)))+" world_bounds_max="+str(tuple(round(max(v[i] for v in corners),5) for i in range(3)))+"\\n")
                       for rig in rigs:
+                          report.write("armature="+rig.name+" world_matrix="+str(tuple(tuple(round(v,5) for v in row) for row in rig.matrix_world))+"\\n")
                           for bone in rig.data.bones:
-                              report.write("bone="+bone.name+" head="+str(tuple(round(v,5) for v in bone.head_local))+" tail="+str(tuple(round(v,5) for v in bone.tail_local))+" parent="+str(bone.parent.name if bone.parent else None)+"\n")
+                              h=rig.matrix_world @ bone.head_local
+                              t=rig.matrix_world @ bone.tail_local
+                              report.write("bone="+bone.name+" head_world="+str(tuple(round(v,5) for v in h))+" tail_world="+str(tuple(round(v,5) for v in t))+" length_world="+str(round((t-h).length,5))+" parent="+str(bone.parent.name if bone.parent else None)+"\\n")
               except Exception:
                   import traceback
                   pathlib.Path("gui-proof/import-error.txt").write_text(traceback.format_exc())
