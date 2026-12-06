@@ -57,7 +57,7 @@ jobs:
               sleep 2
             done
             test -n "${WIN:-}"
-            xdotool windowactivate --sync "$WIN"
+            # Xvfb has no window manager, so activation is unavailable; send input directly to the located Blender window.
             eval "$(xdotool getwindowgeometry --shell "$WIN")"
             X=$((X + WIDTH / 2)); Y=$((Y + HEIGHT / 2))
             xdotool mousemove --sync "$X" "$Y"
