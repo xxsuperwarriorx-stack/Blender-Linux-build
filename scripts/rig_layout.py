@@ -36,7 +36,7 @@ data=bpy.data.armatures.new("ShadowStar_Anatomical_Rig")
 rig=bpy.data.objects.new("ShadowStar_Anatomical_Rig",data)
 scene.collection.objects.link(rig)
 rig.show_in_front=True
-data.display_type="OCTAHEDRAL"
+data.display_type="STICK"  # thin stick bones avoid oversized octahedral joint bulbs
 bpy.context.view_layer.objects.active=rig
 rig.select_set(True)
 bpy.ops.object.mode_set(mode="EDIT")
@@ -76,7 +76,7 @@ for side,sign in (("L",-1.0),("R",1.0)):
     add("forearm."+side,elbow,wrist,"upper_arm."+side,True)
     add("hand."+side,wrist,hand,"forearm."+side,True)
 bpy.ops.object.mode_set(mode="OBJECT")
-# Slim bone display widths; no sphere/circle proxy objects.
+# Slim bone display widths; stick display keeps the knee and other joints visually unobtrusive; no sphere/circle proxy objects.
 for b in data.bones:
     b.bbone_x=H*0.004
     b.bbone_z=H*0.004
