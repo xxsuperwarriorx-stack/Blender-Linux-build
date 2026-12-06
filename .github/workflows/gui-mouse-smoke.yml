@@ -60,38 +60,44 @@ jobs:
           from mathutils import Quaternion
           model = pathlib.Path("model-input/Shadow_Star_Girl_candidate.glb").resolve()
           bpy.ops.wm.read_factory_settings(use_empty=True)
-          bpy.ops.import_scene.gltf(filepath=str(model))
-          meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
-          rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
-          if not meshes: raise RuntimeError("No character mesh imported")
-          for rig in rigs:
-              rig.show_in_front=True
-              rig.data.display_type="OCTAHEDRAL"
-              rig.show_names=True
-          bpy.ops.object.select_all(action="DESELECT")
-          for obj in meshes+rigs: obj.select_set(True)
-          if rigs: bpy.context.view_layer.objects.active=rigs[0]
-          else: bpy.context.view_layer.objects.active=meshes[0]
-          # Set every 3D viewport to a useful front orthographic view; Home key below frames all.
-          for screen in bpy.data.screens:
-              for area in screen.areas:
-                  if area.type=="VIEW_3D":
-                      space=area.spaces.active
-                      space.region_3d.view_perspective="ORTHO"
-                      space.shading.type="SOLID"
-                      space.shading.light="STUDIO"
-                      space.overlay.show_floor=False
-                      space.overlay.show_axis_x=False
-                      space.overlay.show_axis_y=False
-          with open("gui-proof/model-inspection.txt","w") as f:
-              f.write("model="+str(model)+"\n")
-              f.write("mesh_objects="+str(len(meshes))+"\n")
-              f.write("armatures="+str(len(rigs))+"\n")
-              f.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\n")
-              f.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\n")
-              for rig in rigs:
-                  for b in rig.data.bones:
-                      f.write("bone="+b.name+" head="+str(tuple(round(v,5) for v in b.head_local))+" tail="+str(tuple(round(v,5) for v in b.tail_local))+" parent="+str(b.parent.name if b.parent else None)+"\n")
+          def import_and_prepare():
+              # Delay import until the GUI window/context exists.
+              try:
+                  bpy.ops.import_scene.gltf(filepath=str(model))
+                  meshes=[o for o in bpy.context.scene.objects if o.type=="MESH"]
+                  rigs=[o for o in bpy.context.scene.objects if o.type=="ARMATURE"]
+                  if not meshes: raise RuntimeError("No character mesh imported")
+                  for rig in rigs:
+                      rig.show_in_front=True
+                      rig.data.display_type="OCTAHEDRAL"
+                      rig.show_names=True
+                  bpy.ops.object.select_all(action="DESELECT")
+                  for obj in meshes+rigs: obj.select_set(True)
+                  bpy.context.view_layer.objects.active=rigs[0] if rigs else meshes[0]
+                  for screen in bpy.data.screens:
+                      for area in screen.areas:
+                          if area.type=="VIEW_3D":
+                              space=area.spaces.active
+                              space.region_3d.view_perspective="ORTHO"
+                              space.shading.type="SOLID"
+                              space.shading.light="STUDIO"
+                              space.overlay.show_floor=False
+                              space.overlay.show_axis_x=False
+                              space.overlay.show_axis_y=False
+                  with open("gui-proof/model-inspection.txt","w") as report:
+                      report.write("model="+str(model)+"\\n")
+                      report.write("mesh_objects="+str(len(meshes))+"\\n")
+                      report.write("armatures="+str(len(rigs))+"\\n")
+                      report.write("mesh_vertices="+str(sum(len(o.data.vertices) for o in meshes))+"\\n")
+                      report.write("armature_bones="+str(sum(len(o.data.bones) for o in rigs))+"\\n")
+                      for rig in rigs:
+                          for bone in rig.data.bones:
+                              report.write("bone="+bone.name+" head="+str(tuple(round(v,5) for v in bone.head_local))+" tail="+str(tuple(round(v,5) for v in bone.tail_local))+" parent="+str(bone.parent.name if bone.parent else None)+"\\n")
+              except Exception:
+                  import traceback
+                  pathlib.Path("gui-proof/import-error.txt").write_text(traceback.format_exc())
+              return None
+          bpy.app.timers.register(import_and_prepare, first_interval=4.0)
           PY
           xvfb-run -a -s "-screen 0 1600x1200x24" bash -c '
             set -euo pipefail
@@ -106,6 +112,14 @@ jobs:
               sleep 2
             done
             test -n "$WIN"
+            # Do not publish angle screenshots unless the real model imported.
+            for i in $(seq 1 30); do
+              [[ -s gui-proof/model-inspection.txt ]] && break
+              [[ -s gui-proof/import-error.txt ]] && { cat gui-proof/import-error.txt; exit 1; }
+              sleep 2
+            done
+            test -s gui-proof/model-inspection.txt
+            grep -q '^mesh_objects=[1-9]' gui-proof/model-inspection.txt
             eval "$(xdotool getwindowgeometry --shell "$WIN")"
             CX=$((X + WIDTH / 2)); CY=$((Y + HEIGHT / 2))
             xdotool mousemove --sync "$CX" "$CY"
