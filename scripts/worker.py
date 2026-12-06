@@ -77,7 +77,8 @@ def execute(req,folder):
    download(req["input_url"],downloaded)
    # Release assets are per-request ZIPs containing candidate.glb; accept
    # either a direct GLB URL or the exact result.zip URL.
-   if downloaded.read_bytes()[:4] == b"PK\\x03\\x04":
+   import zipfile
+   if zipfile.is_zipfile(downloaded):
     import zipfile
     with zipfile.ZipFile(downloaded) as archive:
      matches=[n for n in archive.namelist() if n.endswith("candidate.glb")]
