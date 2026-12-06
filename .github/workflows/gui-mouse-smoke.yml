@@ -70,7 +70,6 @@ jobs:
                   for rig in rigs:
                       rig.show_in_front=True
                       rig.data.display_type="OCTAHEDRAL"
-                      rig.show_names=True
                   bpy.ops.object.select_all(action="DESELECT")
                   for obj in meshes+rigs: obj.select_set(True)
                   bpy.context.view_layer.objects.active=rigs[0] if rigs else meshes[0]
