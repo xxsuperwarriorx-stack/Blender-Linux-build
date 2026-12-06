@@ -103,19 +103,28 @@ def process(issue):
   summary=None; status="failed"; error=f"{type(e).__name__}: {e}"; (folder/"error.txt").write_text(error)
  result={"schema_version":1,"issue_number":n,"job_id":req.get("job_id"),"operation":req.get("operation"),"status":status,"started_at":started,"finished_at":now(),"worker_run_id":RUN_ID,"worker_run_url":RUN_URL,"summary":summary,"error":error}
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
- # Publish a request-scoped artifact directly from A as soon as the job finishes.
- # This happens while the persistent A worker remains online; B receives the
- # exact artifact name/id in CF_RESULT and downloads it from this A run.
- artifact_name=f"cf-a-result-{n}-{RUN_ID}"
+ # Publish a request-scoped ZIP as a GitHub Release asset. Unlike the
+ # Actions artifact runtime service, the GitHub REST API is available to this
+ # long-lived Python worker through GITHUB_TOKEN, so each request is public
+ # immediately while A remains online and B can download by immutable tag.
  if status=="completed":
   try:
-   install=subprocess.run(["npm","install","--no-save","@actions/artifact@2.2.2"],cwd=ROOT,capture_output=True,text=True,timeout=300)
-   if install.returncode: raise RuntimeError(f"artifact package install failed: {(install.stderr or install.stdout)[-1500:]}")
-   pub=subprocess.run(["node",str(ROOT/"scripts/publish_job_artifact.mjs"),artifact_name,str(folder)],cwd=ROOT,capture_output=True,text=True,timeout=600)
-   if pub.returncode: raise RuntimeError((pub.stderr or pub.stdout)[-2000:])
-   result.update(json.loads(pub.stdout.strip().splitlines()[-1]))
+   import zipfile
+   tag=f"cf-result-{n}-{RUN_ID}"
+   archive=OUT/f"{tag}.zip"
+   with zipfile.ZipFile(archive,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+    for item in folder.rglob("*"):
+     if item.is_file(): z.write(item,item.relative_to(folder).as_posix())
+   release=api("POST",f"/repos/{REPO}/releases",{"tag_name":tag,"name":f"Character Foundry result — issue {n}","body":f"Per-request result for {req.get('job_id')} from A run {RUN_ID}.","draft":False,"prerelease":True})
+   upload_url=release["upload_url"].split("{",1)[0]+"?name=result.zip"
+   upload_req=urllib.request.Request(upload_url,data=archive.read_bytes(),method="POST")
+   upload_req.add_header("Authorization",f"Bearer {TOKEN}")
+   upload_req.add_header("Accept","application/vnd.github+json")
+   upload_req.add_header("Content-Type","application/zip")
+   with urllib.request.urlopen(upload_req,timeout=300) as response: asset=json.loads(response.read().decode("utf-8"))
+   result.update({"release_tag":tag,"release_id":release["id"],"asset_id":asset["id"],"download_url":asset["browser_download_url"],"archive_size":archive.stat().st_size})
   except Exception as e:
-   status="failed"; result["status"]="failed"; result["error"]=f"artifact publish failed: {type(e).__name__}: {e}"
+   status="failed"; result["status"]="failed"; result["error"]=f"release asset publish failed: {type(e).__name__}: {e}"
    (folder/"error.txt").write_text(result["error"])
  (folder/"result.json").write_text(json.dumps(result,indent=2,ensure_ascii=False))
  comment(n,"CF_RESULT "+json.dumps(result,ensure_ascii=False)); update(n,labels=["cf-completed" if status=="completed" else "cf-failed"],state="closed")
